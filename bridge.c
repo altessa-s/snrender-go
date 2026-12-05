@@ -17,6 +17,16 @@ typedef struct {
  snr_status status;
  uint8_t bytes[64 * 1024];
 } output_buffer;
+// Only streaming calls need the batch. Keep its 64 KiB off the C stack.
+static output_buffer* new_output_buffer(uintptr_t handle) {
+ output_buffer* batch = malloc(sizeof *batch);
+ if (batch) {
+  batch->handle = handle;
+  batch->used = 0;
+  batch->status = SNR_OK;
+ }
+ return batch;
+}
 static snr_status flush_output(output_buffer* b) {
  if (b->status == SNR_OK && b->used) {
   b->status = snrgoWrite(b->handle, b->bytes, b->used);
@@ -45,19 +55,13 @@ snr_status snrgo_render(const sn_notebook* n, size_t page, size_t count, int kin
  const snr_options* options, uintptr_t handle, bool streaming, snr_buffer* buffer,
  snr_bitmap* bitmap, snr_raster* raster, snr_error* error) {
  snr_options o = *options;
- o.cancel = cancel; o.cancel_context = (void*)handle;
- o.progress = progress; o.progress_context = (void*)handle;
+ o.cancel = handle ? cancel : nullptr; o.cancel_context = (void*)handle;
+ o.progress = handle ? progress : nullptr; o.progress_context = (void*)handle;
  if (kind == 0) return snr_page_bitmap(n, page, &o, bitmap, error);
  if (kind == 1) return snr_page_raster(n, page, &o, raster, error);
- // Allocate only for streaming; keep the 64 KiB batch off the C stack.
- output_buffer* batch = streaming ? malloc(sizeof *batch) : nullptr;
+ output_buffer* batch = streaming ? new_output_buffer(handle) : nullptr;
  if (streaming && !batch)
   return snr_fail(error, SNR_ERR_OUT_OF_MEMORY, 0, "allocating output batch");
- if (batch) {
-  batch->handle = handle;
-  batch->used = 0;
-  batch->status = SNR_OK;
- }
  snr_output out = {SNR_OUTPUT_ABI, sizeof out, write_output, batch};
  snr_status status;
  switch(kind) {
@@ -82,22 +86,16 @@ snr_status snrgo_overlay(const sn_notebook* n, const uint8_t* pdf, size_t size,
  uintptr_t handle, bool streaming, snr_buffer* buffer, snr_bitmap* bitmap,
  snr_overlay_result* result, snr_error* error) {
  snr_overlay_options o = *options;
- o.render.cancel = cancel; o.render.cancel_context = (void*)handle;
- o.render.progress = progress; o.render.progress_context = (void*)handle;
+ o.render.cancel = handle ? cancel : nullptr; o.render.cancel_context = (void*)handle;
+ o.render.progress = handle ? progress : nullptr; o.render.progress_context = (void*)handle;
  // Keep the pointer-bearing options on the C stack. Go supplies only a
  // pointer-free result, so no Go memory contains a retained Go pointer.
  *result = (snr_overlay_result){.abi_version = SNR_OVERLAY_RESULT_ABI, .struct_size = sizeof *result};
  o.result = result;
  if (kind == 0) return snr_mark_page_bitmap(n,pdf,size,page,&o,bitmap,error);
- // Allocate only for streaming; keep the 64 KiB batch off the C stack.
- output_buffer* batch = streaming ? malloc(sizeof *batch) : nullptr;
+ output_buffer* batch = streaming ? new_output_buffer(handle) : nullptr;
  if (streaming && !batch)
   return snr_fail(error, SNR_ERR_OUT_OF_MEMORY, 0, "allocating output batch");
- if (batch) {
-  batch->handle = handle;
-  batch->used = 0;
-  batch->status = SNR_OK;
- }
  snr_output out = {SNR_OUTPUT_ABI, sizeof out, write_output, batch};
  snr_status status;
  switch(kind) {
@@ -119,7 +117,7 @@ snr_status snrgo_page_text(const uint8_t* pdf, size_t size, size_t page,
  const sn_rect* rects, size_t count, const snr_pdf_text_options* options,
  uintptr_t handle, snr_buffer* buffer, snr_error* error) {
  snr_pdf_text_options o = *options;
- o.cancel = cancel; o.cancel_context = (void*)handle;
+ o.cancel = handle ? cancel : nullptr; o.cancel_context = (void*)handle;
  return snr_pdf_page_text(pdf, size, page, rects, count, &o, buffer, error);
 }
 
@@ -127,17 +125,11 @@ snr_status snrgo_drawing(const spd_drawing* drawing, int kind,
  const snr_spd_options* options, uintptr_t handle, bool streaming,
  snr_buffer* buffer, snr_bitmap* bitmap, snr_error* error) {
  snr_spd_options o = *options;
- o.render.cancel = cancel; o.render.cancel_context = (void*)handle;
+ o.render.cancel = handle ? cancel : nullptr; o.render.cancel_context = (void*)handle;
  if (kind == 0) return snr_spd_bitmap(drawing,&o,bitmap,error);
- // Allocate only for streaming; keep the 64 KiB batch off the C stack.
- output_buffer* batch = streaming ? malloc(sizeof *batch) : nullptr;
+ output_buffer* batch = streaming ? new_output_buffer(handle) : nullptr;
  if (streaming && !batch)
   return snr_fail(error, SNR_ERR_OUT_OF_MEMORY, 0, "allocating output batch");
- if (batch) {
-  batch->handle = handle;
-  batch->used = 0;
-  batch->status = SNR_OK;
- }
  snr_output out = {SNR_OUTPUT_ABI, sizeof out, write_output, batch};
  snr_status status;
  switch(kind) {

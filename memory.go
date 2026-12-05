@@ -8,12 +8,17 @@ package snrender
 
 import "unsafe"
 
-// copyBytes avoids C.GoBytes' narrower C int length and owns its result.
-func copyBytes(p unsafe.Pointer, n uint64) ([]byte, error) {
+// borrowedBytes is valid only while the C allocation is live.
+func borrowedBytes(p unsafe.Pointer, n uint64) ([]byte, error) {
 	if n > uint64(^uint(0)>>1) {
 		return nil, &Error{Status: StatusOutOfMemory, Message: "result exceeds Go slice capacity"}
 	}
-	return append([]byte(nil), unsafe.Slice((*byte)(p), int(n))...), nil
+	return unsafe.Slice((*byte)(p), int(n)), nil
+}
+
+func copyBytes(p unsafe.Pointer, n uint64) ([]byte, error) {
+	data, err := borrowedBytes(p, n)
+	return append([]byte(nil), data...), err
 }
 
 // callbackRunner reuses one goroutine for a call's cancellation, progress and output callbacks.
@@ -26,36 +31,40 @@ type callbackRunner struct {
 }
 
 type callbackResult struct {
-	returned   bool
-	panicValue any
+	returned, panicked bool
+	panicValue         any
 }
 
-func (r *callbackRunner) run(fn func()) (bool, any) {
+func (r *callbackRunner) run(fn func()) callbackResult {
 	if r.jobs == nil {
 		r.jobs = make(chan func())
 		r.answers = make(chan callbackResult)
 		r.stopped = make(chan struct{})
 		go func() {
 			defer close(r.stopped)
+			var failure callbackResult
 			finished := false
 			defer func() {
 				if !finished {
-					r.answers <- callbackResult{panicValue: recover()}
+					r.answers <- failure
 				}
 			}()
-			for fn := range r.jobs {
-				fn()
-				// Drop the closure before answering so borrowed data is not kept
-				// while the worker waits for its next piece.
-				fn = nil //nolint:ineffassign // Release borrowed captures before waiting for another job.
-				r.answers <- callbackResult{returned: true}
-			}
-			finished = true
+			func() {
+				defer func() { failure.panicValue = recover() }()
+
+				for fn := range r.jobs {
+					fn()
+					fn = nil //nolint:ineffassign // Release borrowed captures before answering.
+					r.answers <- callbackResult{returned: true}
+				}
+				finished = true
+			}()
+			// Recovery resumes here even for panic(nil). Goexit skips this line.
+			failure.panicked = !finished
 		}()
 	}
 	r.jobs <- fn
-	answer := <-r.answers
-	return answer.returned, answer.panicValue
+	return <-r.answers
 }
 
 func (r *callbackRunner) stop() {

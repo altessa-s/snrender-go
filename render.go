@@ -12,6 +12,7 @@ import (
 	"context"
 	"image"
 	"io"
+	"unicode/utf8"
 	"unsafe"
 )
 
@@ -38,10 +39,10 @@ func (n *Notebook) render(ctx context.Context, page, count, kind int, o *Options
 		argument = "first"
 	}
 	if page < 0 || uint64(page) >= uint64(p.page_count) {
-		return nil, invalid(argument + " out of range")
+		return nil, invalidPage(page, argument+" out of range")
 	}
 	if kind == 5 && count != AllPages && (count <= 0 || uint64(count) > uint64(p.page_count)-uint64(page)) {
-		return nil, invalid("count out of range")
+		return nil, invalidPage(page, "count out of range")
 	}
 	request, err := o.request()
 	if err != nil {
@@ -53,7 +54,11 @@ func (n *Notebook) render(ctx context.Context, page, count, kind int, o *Options
 	}
 	c := newCall(ctx, w, progress)
 	defer c.finish()
-	if o != nil && o.Title != "" {
+	if kind >= 4 && o != nil && o.Title != "" {
+		if !utf8.ValidString(o.Title) {
+			return nil, invalid("title contains invalid UTF-8")
+		}
+
 		request.title = C.CString(o.Title)
 		defer C.free(unsafe.Pointer(request.title))
 	}
@@ -72,11 +77,10 @@ func (n *Notebook) render(ctx context.Context, page, count, kind int, o *Options
 	result := &renderResult{}
 	switch kind {
 	case 0:
-		data, err := copyBytes(unsafe.Pointer(bitmap.pixels), uint64(bitmap.stride)*uint64(bitmap.height))
+		result.bitmap, err = copyBitmap(&bitmap)
 		if err != nil {
 			return nil, err
 		}
-		result.bitmap = &image.RGBA{Pix: data, Stride: int(bitmap.stride), Rect: image.Rect(0, 0, int(bitmap.width), int(bitmap.height))}
 	case 1:
 		gray, err := copyBytes(unsafe.Pointer(raster.gray), uint64(raster.width)*uint64(raster.height))
 		if err != nil {
@@ -96,6 +100,14 @@ func (n *Notebook) render(ctx context.Context, page, count, kind int, o *Options
 		}
 	}
 	return result, nil
+}
+
+func copyBitmap(b *C.snr_bitmap) (*image.RGBA, error) {
+	data, err := copyBytes(unsafe.Pointer(b.pixels), uint64(b.stride)*uint64(b.height))
+	if err != nil {
+		return nil, err
+	}
+	return &image.RGBA{Pix: data, Stride: int(b.stride), Rect: image.Rect(0, 0, int(b.width), int(b.height))}, nil
 }
 
 // Bitmap returns Go-owned premultiplied RGBA pixels, top row first.

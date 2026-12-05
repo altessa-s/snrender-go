@@ -7,6 +7,7 @@ package snrender_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/altessa-s/snrender-go"
 	"io"
 	"math"
@@ -219,5 +220,36 @@ func TestDeadlineExceeded(t *testing.T) {
 	defer cancel()
 	if _, e := n.PNG(ctx, 0, nil); !errors.Is(e, context.DeadlineExceeded) || !errors.Is(e, snrender.ErrCancelled) {
 		t.Fatal(e)
+	}
+}
+
+func TestPDFInvalidUTF8Title(t *testing.T) {
+	n := open(t, fixture)
+	_, err := n.PagePDF(context.Background(), 0, &snrender.Options{Title: "a\xff", Scale: .125})
+	if !errors.Is(err, snrender.ErrInvalidArgument) {
+		t.Fatalf("invalid UTF-8 title: got %v, want ErrInvalidArgument", err)
+	}
+}
+
+func TestTypedNilErrorTargets(t *testing.T) {
+	for _, tc := range []struct{ err, target error }{
+		{snrender.ErrBackend, (*snrender.Error)(nil)},
+		{snrender.ErrMalformed, (*snrender.ParseError)(nil)},
+		{&snrender.DrawingParseError{Status: snrender.ParseMalformed}, (*snrender.DrawingParseError)(nil)},
+	} {
+		t.Run(fmt.Sprintf("%T", tc.err), func(t *testing.T) {
+			if errors.Is(tc.err, tc.target) {
+				t.Errorf("%v matched nil %T", tc.err, tc.target)
+			}
+		})
+	}
+}
+
+func TestWideParseStatus(t *testing.T) {
+	for _, value := range []int64{1 << 32, -(1 << 32)} {
+		s := snrender.ParseStatus(value)
+		if int64(s) == value && s.String() != "unknown status" {
+			t.Errorf("ParseStatus(%d) = %q", value, s.String())
+		}
 	}
 }

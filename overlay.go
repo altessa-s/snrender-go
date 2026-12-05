@@ -53,7 +53,7 @@ func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind in
 		return nil, invalid("page or first out of range")
 	}
 	if kind == 2 && count != AllPages && count <= 0 {
-		return nil, invalid("count out of range")
+		return nil, invalidPage(page, "count out of range")
 	}
 	request, err := o.request()
 	if err != nil {
@@ -65,10 +65,6 @@ func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind in
 	}
 	c := newCall(ctx, w, progress)
 	defer c.finish()
-	if o != nil && o.Render.Title != "" {
-		request.render.title = C.CString(o.Render.Title)
-		defer C.free(unsafe.Pointer(request.render.title))
-	}
 	var buffer C.snr_buffer
 	var bitmap C.snr_bitmap
 	var report C.snr_overlay_result
@@ -85,11 +81,10 @@ func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind in
 	}
 	r := &renderResult{}
 	if kind == 0 {
-		data, err := copyBytes(unsafe.Pointer(bitmap.pixels), uint64(bitmap.stride)*uint64(bitmap.height))
+		r.bitmap, err = copyBitmap(&bitmap)
 		if err != nil {
 			return nil, err
 		}
-		r.bitmap = &image.RGBA{Pix: data, Stride: int(bitmap.stride), Rect: image.Rect(0, 0, int(bitmap.width), int(bitmap.height))}
 	} else if w == nil {
 		r.bytes, err = copyBytes(unsafe.Pointer(buffer.bytes), uint64(buffer.size))
 		if err != nil {

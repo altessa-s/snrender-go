@@ -83,50 +83,22 @@ func (o *Options) request() (C.snr_options, error) {
 		c.background = C.snr_color{red: C.double(b.Red), green: C.double(b.Green), blue: C.double(b.Blue), alpha: C.double(b.Alpha)}
 	}
 	l := o.Limits
-	if l.MaximumPixels < 0 {
-		return c, invalid("Limits.MaximumPixels must not be negative")
-	}
-	if uint64(l.MaximumPixels) > uint64(^C.size_t(0)) {
-		return c, invalid("Limits.MaximumPixels does not fit size_t")
-	}
-	if l.MaximumPixels != 0 {
-		c.limits.maximum_pixels = C.size_t(l.MaximumPixels)
-	}
-	if l.MaximumDecodedPixels < 0 {
-		return c, invalid("Limits.MaximumDecodedPixels must not be negative")
-	}
-	if uint64(l.MaximumDecodedPixels) > uint64(^C.size_t(0)) {
-		return c, invalid("Limits.MaximumDecodedPixels does not fit size_t")
-	}
-	if l.MaximumDecodedPixels != 0 {
-		c.limits.maximum_decoded_pixels = C.size_t(l.MaximumDecodedPixels)
-	}
-	if l.MaximumPages < 0 {
-		return c, invalid("Limits.MaximumPages must not be negative")
-	}
-	if uint64(l.MaximumPages) > uint64(^C.size_t(0)) {
-		return c, invalid("Limits.MaximumPages does not fit size_t")
-	}
-	if l.MaximumPages != 0 {
-		c.limits.maximum_pages = C.size_t(l.MaximumPages)
-	}
-	if l.MaximumWork < 0 {
-		return c, invalid("Limits.MaximumWork must not be negative")
-	}
-	if uint64(l.MaximumWork) > uint64(^C.size_t(0)) {
-		return c, invalid("Limits.MaximumWork does not fit size_t")
-	}
-	if l.MaximumWork != 0 {
-		c.limits.maximum_work = C.size_t(l.MaximumWork)
-	}
-	if l.MaximumOutputBytes < 0 {
-		return c, invalid("Limits.MaximumOutputBytes must not be negative")
-	}
-	if uint64(l.MaximumOutputBytes) > uint64(^C.size_t(0)) {
-		return c, invalid("Limits.MaximumOutputBytes does not fit size_t")
-	}
-	if l.MaximumOutputBytes != 0 {
-		c.limits.maximum_output_bytes = C.size_t(l.MaximumOutputBytes)
+	for _, field := range []struct {
+		value  int
+		target *C.size_t
+		name   string
+	}{
+		{l.MaximumPixels, &c.limits.maximum_pixels, "Limits.MaximumPixels"},
+		{l.MaximumDecodedPixels, &c.limits.maximum_decoded_pixels, "Limits.MaximumDecodedPixels"},
+		{l.MaximumPages, &c.limits.maximum_pages, "Limits.MaximumPages"},
+		{l.MaximumWork, &c.limits.maximum_work, "Limits.MaximumWork"},
+		{l.MaximumOutputBytes, &c.limits.maximum_output_bytes, "Limits.MaximumOutputBytes"},
+	} {
+		value, err := sizeLimit(field.value, *field.target, field.name)
+		if err != nil {
+			return c, err
+		}
+		*field.target = value
 	}
 	if l.MaximumDocumentWork != 0 {
 		c.limits.maximum_document_work = C.uint64_t(l.MaximumDocumentWork)

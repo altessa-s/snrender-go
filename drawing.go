@@ -37,7 +37,7 @@ func (e *DrawingParseError) Error() string {
 // Is matches drawing parse status or the existing reader and renderer sentinels.
 func (e *DrawingParseError) Is(target error) bool {
 	if t, ok := target.(*DrawingParseError); ok {
-		return e.Status == t.Status
+		return t != nil && e.Status == t.Status
 	}
 	return (&ParseError{Status: e.Status}).Is(target)
 }
@@ -63,7 +63,7 @@ func drawing(ctx context.Context, data []byte, kind int, o *DrawingOptions, w io
 	defer c.finish()
 	// Poll before the synchronous, independently bounded parse. There is no
 	// cancellation hook inside spd_open; rendering polls again immediately after it.
-	if snrgoCancel(C.uintptr_t(c.handle)) {
+	if c.done != nil && snrgoCancel(C.uintptr_t(c.handle)) {
 		return nil, &Error{Status: StatusCancelled, Cause: c.contextErr}
 	}
 	var p *C.spd_drawing
@@ -72,7 +72,9 @@ func drawing(ctx context.Context, data []byte, kind int, o *DrawingOptions, w io
 	if size == 0 {
 		data = []byte{0}
 	}
-	status := C.spd_open(unsafe.Pointer(unsafe.SliceData(data)), C.size_t(size), &parse, &p, &pe)
+	// The indexed address tells cgo the byte slice is the argument, even
+	// when its backing array is a field beside other Go pointers.
+	status := C.spd_open(unsafe.Pointer(&data[0]), C.size_t(size), &parse, &p, &pe)
 	runtime.KeepAlive(data)
 	if status != C.SPD_OK {
 		return nil, drawingParseError(status, &pe)
@@ -89,11 +91,10 @@ func drawing(ctx context.Context, data []byte, kind int, o *DrawingOptions, w io
 	}
 	r := &renderResult{}
 	if kind == 0 {
-		pixels, err := copyBytes(unsafe.Pointer(bitmap.pixels), uint64(bitmap.stride)*uint64(bitmap.height))
+		r.bitmap, err = copyBitmap(&bitmap)
 		if err != nil {
 			return nil, err
 		}
-		r.bitmap = &image.RGBA{Pix: pixels, Stride: int(bitmap.stride), Rect: image.Rect(0, 0, int(bitmap.width), int(bitmap.height))}
 	} else if w == nil {
 		r.bytes, err = copyBytes(unsafe.Pointer(buffer.bytes), uint64(buffer.size))
 		if err != nil {

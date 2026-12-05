@@ -119,3 +119,31 @@ func TestCallbackFatal(t *testing.T) {
 		t.Fatalf("child %v: %s", e, out)
 	}
 }
+
+func TestCallbackNilPanic(t *testing.T) {
+	t.Setenv("GODEBUG", "panicnil=1")
+	n := open(t, fixture)
+	before := snrender.LiveHandles()
+	done := make(chan struct{})
+	recovered := false
+	go func() {
+		defer close(done)
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Errorf("panic = %v, want nil", p)
+				}
+			}()
+			err := n.WritePNG(context.Background(), writerFunc(func([]byte) (int, error) {
+				panic(nil)
+			}), 0, &snrender.Options{Scale: .125})
+			t.Errorf("writer panic returned %v", err)
+		}()
+		// Recover resumes the caller here. Goexit only runs the outer defer.
+		recovered = true
+	}()
+	<-done
+	if !recovered || snrender.LiveHandles() != before {
+		t.Fatalf("caller resumed = %v, live handles = %d, want %d", recovered, snrender.LiveHandles(), before)
+	}
+}

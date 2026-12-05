@@ -94,3 +94,31 @@ func TestErrorDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestValidationErrorPageIndex(t *testing.T) {
+	n := open(t, fixture)
+	mark := open(t, overlayMark)
+	pdf := read(t, "testdata/pdf-text/page-one.pdf")
+	ctx := context.Background()
+	_, geometry := n.PageGeometry(2)
+	_, png := n.PNG(ctx, 2, nil)
+	_, count := n.PDF(ctx, 1, 0, nil)
+	_, overlay := mark.OverlayPDF(ctx, pdf, 1, 0, nil)
+	_, text := snrender.PageText(ctx, pdf, 1, make([]snrender.Rect, 2), &snrender.TextOptions{MaximumRectangles: 1})
+	for _, tc := range []struct {
+		method    string
+		err, want error
+		page      uint64
+	}{
+		{"PageGeometry", geometry, snrender.ErrInvalidArgument, 2},
+		{"PNG", png, snrender.ErrInvalidArgument, 2},
+		{"PDF", count, snrender.ErrInvalidArgument, 1},
+		{"OverlayPDF", overlay, snrender.ErrInvalidArgument, 1},
+		{"PageText", text, snrender.ErrLimit, 1},
+	} {
+		var e *snrender.Error
+		if !errors.Is(tc.err, tc.want) || !errors.As(tc.err, &e) || e.Index != tc.page {
+			t.Errorf("%s: got %#v, want %v on page %d", tc.method, e, tc.want, tc.page)
+		}
+	}
+}

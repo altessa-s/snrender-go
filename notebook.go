@@ -107,7 +107,7 @@ func (n *Notebook) PageGeometry(page int) (Geometry, error) {
 	}
 	defer n.release()
 	if page < 0 || uint64(page) >= uint64(p.page_count) {
-		return Geometry{}, invalid("page out of range")
+		return Geometry{}, invalidPage(page, "page out of range")
 	}
 	var dpi C.double
 	s := C.snrgo_geometry(p, C.size_t(page), &dpi)

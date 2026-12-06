@@ -37,19 +37,33 @@ var liveHandles atomic.Int64
 
 func newCall(ctx context.Context, w io.Writer, progress func(int, int)) *call {
 	c := &call{ctx: ctx, done: ctx.Done(), writer: w, progress: progress}
+	// A nil Done channel cannot close. C can omit callbacks entirely when
+	// there is also no writer or progress function to run.
+	if c.done == nil && w == nil && progress == nil {
+		return c
+	}
+
 	c.handle = cgo.NewHandle(c)
 	liveHandles.Add(1)
 	return c
 }
+
 func (c *call) invoke(fn func()) bool {
 	if c.panicked || c.exited {
 		return false
 	}
-	returned, p := c.worker.run(fn)
-	c.panicked, c.panicValue, c.exited = p != nil, p, !returned && p == nil
-	return returned
+	result := c.worker.run(fn)
+	c.panicked = result.panicked
+	c.panicValue = result.panicValue
+	c.exited = !result.returned && !result.panicked
+	return result.returned
 }
+
 func (c *call) finish() {
+	if c.handle == 0 {
+		return
+	}
+
 	c.handle.Delete()
 	c.worker.stop()
 	liveHandles.Add(-1)

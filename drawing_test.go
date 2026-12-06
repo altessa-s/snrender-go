@@ -288,3 +288,20 @@ func FuzzDrawing(f *testing.F) {
 		}
 	})
 }
+
+func TestDrawingEmbeddedInput(t *testing.T) {
+	// Applications can keep the bytes inline beside other Go-owned fields.
+	input := &struct {
+		data [32768]byte
+		next *int
+	}{next: new(int)}
+	data := read(t, "testdata/spd/valid.spd")
+	if len(data) > len(input.data) {
+		t.Fatal("fixture exceeds inline buffer")
+	}
+	n := copy(input.data[:], data)
+	if _, err := snrender.DrawingPNG(context.Background(), input.data[:n], nil); err != nil {
+		t.Fatal(err)
+	}
+	runtime.KeepAlive(input)
+}

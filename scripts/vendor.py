@@ -18,10 +18,10 @@ import shutil
 import subprocess
 import tempfile
 
-PINS = {'snspd': '0ac7ba43dcf4b798d9ac5c845dc2eee2b7d45b3b',
-        'snnote': '2cab83674ba017abe0e0e42eb5b6e5558a27155f',
-        'snrender': '032b7048d29617c8b9861256b59c3cf9a7bf578f'}
-VERSIONS = {'snspd': 'v1.0.0', 'snnote': 'v1.0.0', 'snrender': 'v1.0.0'}
+PINS = {'snspd': '8f225093320433c2c5001226bd1f3db5cf236403',
+        'snnote': 'cfeee847444059e19a2bbf4be0fdf66ce388f4a3',
+        'snrender': '162d72179211173063c8c7af70b5c9b79b18ccf7'}
+VERSIONS = {'snspd': 'v1.0.1', 'snnote': 'v1.0.1', 'snrender': 'v1.0.1'}
 # Match snspd-lib CMakeLists.txt. SQLite is static inside spd_parser.c.
 SQLITE = '''OS_OTHER=1 THREADSAFE=0 DEFAULT_MEMSTATUS=0 ZERO_MALLOC=1
 OMIT_LOAD_EXTENSION=1 DQS=0 OMIT_WAL=1 OMIT_SHARED_CACHE=1 OMIT_UTF16=1

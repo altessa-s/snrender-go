@@ -49,7 +49,10 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return e.Cause }
 
 // Is compares renderer statuses without depending on diagnostic wording.
-func (e *Error) Is(target error) bool { t, ok := target.(*Error); return ok && e.Status == t.Status }
+func (e *Error) Is(target error) bool {
+	t, ok := target.(*Error)
+	return ok && t != nil && e.Status == t.Status
+}
 
 // Sentinels distinguish the renderer's failure classes.
 var (
@@ -63,6 +66,10 @@ var (
 )
 
 func invalid(message string) error { return &Error{Status: StatusInvalidArgument, Message: message} }
+func invalidPage(page int, message string) error {
+	return &Error{Status: StatusInvalidArgument, Index: uint64(max(page, 0)), Message: message}
+}
+
 func cError(status C.snr_status, e *C.snr_error) *Error {
 	return &Error{Status: Status(status), Index: uint64(e.index), Message: C.GoString(&e.message[0])}
 }
@@ -91,7 +98,13 @@ type ParseError struct {
 }
 
 // String uses the reader's diagnostic names, including unknown statuses.
-func (s ParseStatus) String() string { return C.GoString(C.sn_status_string(C.sn_status(s))) }
+func (s ParseStatus) String() string {
+	status := C.sn_status(s)
+	if ParseStatus(status) != s {
+		return "unknown status"
+	}
+	return C.GoString(C.sn_status_string(status))
+}
 
 func (e *ParseError) Error() string {
 	if e.Message == "" {
@@ -103,7 +116,7 @@ func (e *ParseError) Error() string {
 // Is matches a reader status, and common renderer failure classes where applicable.
 func (e *ParseError) Is(target error) bool {
 	if t, ok := target.(*ParseError); ok {
-		return e.Status == t.Status
+		return t != nil && e.Status == t.Status
 	}
 	switch e.Status {
 	case ParseInvalidArgument:

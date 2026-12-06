@@ -7,6 +7,7 @@ package snrender_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/altessa-s/snrender-go"
 	"io"
 	"math"
@@ -161,7 +162,7 @@ func TestCancellationPrecedesClosingRefusal(t *testing.T) {
 }
 func TestVersionAndProgress(t *testing.T) {
 	v := snrender.Version()
-	if v.Binding != "1.0.0" || v.Library != "1.0.0" || v.RendererCommit != "032b7048d29617c8b9861256b59c3cf9a7bf578f" || v.ReaderCommit != "2cab83674ba017abe0e0e42eb5b6e5558a27155f" || v.DrawingReaderCommit != "0ac7ba43dcf4b798d9ac5c845dc2eee2b7d45b3b" || snrender.LibraryVersion != "v1.0.0" {
+	if v.Binding != "1.0.1" || v.Library != "1.0.1" || v.RendererCommit != "162d72179211173063c8c7af70b5c9b79b18ccf7" || v.ReaderCommit != "cfeee847444059e19a2bbf4be0fdf66ce388f4a3" || v.DrawingReaderCommit != "8f225093320433c2c5001226bd1f3db5cf236403" || snrender.LibraryVersion != "v1.0.1" {
 		t.Fatalf("version %+v", v)
 	}
 	n := open(t, fixture)
@@ -219,5 +220,36 @@ func TestDeadlineExceeded(t *testing.T) {
 	defer cancel()
 	if _, e := n.PNG(ctx, 0, nil); !errors.Is(e, context.DeadlineExceeded) || !errors.Is(e, snrender.ErrCancelled) {
 		t.Fatal(e)
+	}
+}
+
+func TestPDFInvalidUTF8Title(t *testing.T) {
+	n := open(t, fixture)
+	_, err := n.PagePDF(context.Background(), 0, &snrender.Options{Title: "a\xff", Scale: .125})
+	if !errors.Is(err, snrender.ErrInvalidArgument) {
+		t.Fatalf("invalid UTF-8 title: got %v, want ErrInvalidArgument", err)
+	}
+}
+
+func TestTypedNilErrorTargets(t *testing.T) {
+	for _, tc := range []struct{ err, target error }{
+		{snrender.ErrBackend, (*snrender.Error)(nil)},
+		{snrender.ErrMalformed, (*snrender.ParseError)(nil)},
+		{&snrender.DrawingParseError{Status: snrender.ParseMalformed}, (*snrender.DrawingParseError)(nil)},
+	} {
+		t.Run(fmt.Sprintf("%T", tc.err), func(t *testing.T) {
+			if errors.Is(tc.err, tc.target) {
+				t.Errorf("%v matched nil %T", tc.err, tc.target)
+			}
+		})
+	}
+}
+
+func TestWideParseStatus(t *testing.T) {
+	for _, value := range []int64{1 << 32, -(1 << 32)} {
+		s := snrender.ParseStatus(value)
+		if int64(s) == value && s.String() != "unknown status" {
+			t.Errorf("ParseStatus(%d) = %q", value, s.String())
+		}
 	}
 }

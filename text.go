@@ -41,16 +41,14 @@ func (o *TextOptions) request() (C.snr_pdf_text_options, error) {
 	if o == nil {
 		return c, nil
 	}
-	render, err := (&Options{Limits: o.Limits}).request()
-	if err != nil {
-		return c, err
-	}
-	c.limits = render.limits
 	for _, field := range []struct {
 		value  int
 		target *C.size_t
 		name   string
 	}{
+		{o.Limits.MaximumPages, &c.limits.maximum_pages, "Limits.MaximumPages"},
+		{o.Limits.MaximumWork, &c.limits.maximum_work, "Limits.MaximumWork"},
+		{o.Limits.MaximumOutputBytes, &c.limits.maximum_output_bytes, "Limits.MaximumOutputBytes"},
 		{o.MaximumSourceBytes, &c.maximum_source_bytes, "MaximumSourceBytes"},
 		{o.MaximumRectangles, &c.maximum_rectangles, "MaximumRectangles"},
 		{o.MaximumCharacters, &c.maximum_characters, "MaximumCharacters"},
@@ -60,6 +58,9 @@ func (o *TextOptions) request() (C.snr_pdf_text_options, error) {
 			return c, err
 		}
 		*field.target = value
+	}
+	if o.Limits.MaximumDocumentWork != 0 {
+		c.limits.maximum_document_work = C.uint64_t(o.Limits.MaximumDocumentWork)
 	}
 	return c, nil
 }
@@ -86,7 +87,7 @@ func PageText(ctx context.Context, pdf []byte, page int, rects []Rect, o *TextOp
 	}
 	// Reject the count before allocating the temporary rectangle array.
 	if uint64(len(rects)) > uint64(request.maximum_rectangles) {
-		return "", &Error{Status: StatusLimit, Message: "rectangle limit exceeded"}
+		return "", &Error{Status: StatusLimit, Index: uint64(page), Message: "rectangle limit exceeded"}
 	}
 	cr := make([]C.sn_rect, len(rects))
 	for i, r := range rects {
@@ -103,6 +104,6 @@ func PageText(ctx context.Context, pdf []byte, page int, rects []Rect, o *TextOp
 	if err := c.resultError(status, &e); err != nil {
 		return "", err
 	}
-	data, err := copyBytes(unsafe.Pointer(buffer.bytes), uint64(buffer.size))
+	data, err := borrowedBytes(unsafe.Pointer(buffer.bytes), uint64(buffer.size))
 	return string(data), err
 }

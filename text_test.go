@@ -189,3 +189,25 @@ func FuzzPageText(f *testing.F) {
 		}
 	})
 }
+
+func TestPageTextIgnoresRasterLimits(t *testing.T) {
+	pdf := read(t, "testdata/pdf-text/page-one.pdf")
+	o := &snrender.TextOptions{Limits: snrender.Limits{
+		MaximumPixels: -1, MaximumDecodedPixels: -1, MinimumScale: math.NaN(), MaximumScale: -1,
+	}}
+	got, err := snrender.PageText(context.Background(), pdf, 1, []snrender.Rect{{Width: 400, Height: 300}}, o)
+	if err != nil || got != "Second page" {
+		t.Fatalf("PageText with unused raster limits = %q, %v", got, err)
+	}
+}
+
+func BenchmarkPageText(b *testing.B) {
+	pdf := read(b, "testdata/pdf-text/r0-offset0.pdf")
+	rects := []snrender.Rect{{Width: 300, Height: 200}}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := snrender.PageText(context.Background(), pdf, 0, rects, nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

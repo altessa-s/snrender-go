@@ -25,10 +25,6 @@ bool sn_lz4(sn_arena* arena, sn_bytes bytes, size_t expanded, sn_bytes* out) {
   if (!sn_declared_fits(arena, expanded, 1)) return false;
   uint8_t* output = sn_alloc(arena, expanded, 1);
   if (!output) return false;
-  if (!expanded) {
-    *out = (sn_bytes){output, 0};
-    return true;
-  }
   size_t input_position = 0, output_position = 0;
   while (sn_work(1), (input_position < bytes.size)) {
     uint8_t token = bytes.data[input_position++];

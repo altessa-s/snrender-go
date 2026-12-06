@@ -9,6 +9,7 @@ typedef struct parser {
   sn_bytes bytes;
   size_t pos;
   bool bad;
+  bool layer_separators;
 } parser;
 /* Consume exactly the four whitespace bytes permitted by JSON. */
 static void skip_space(parser* parser_state) {
@@ -45,6 +46,27 @@ static unsigned read_hex_quad(parser* parser_state) {
     scalar = scalar * 16 + digit;
   }
   return scalar;
+}
+
+/* Callers validate the scalar and reserve space for its UTF-8 bytes. */
+static size_t write_utf8(uint8_t* out, uint32_t scalar) {
+  size_t written = 0;
+  if (scalar < 0x80)
+    out[written++] = (uint8_t)scalar;
+  else if (scalar < 0x800) {
+    out[written++] = (uint8_t)(0xc0 | (scalar >> 6));
+    out[written++] = (uint8_t)(0x80 | (scalar & 63));
+  } else if (scalar < 0x10000) {
+    out[written++] = (uint8_t)(0xe0 | (scalar >> 12));
+    out[written++] = (uint8_t)(0x80 | ((scalar >> 6) & 63));
+    out[written++] = (uint8_t)(0x80 | (scalar & 63));
+  } else {
+    out[written++] = (uint8_t)(0xf0 | (scalar >> 18));
+    out[written++] = (uint8_t)(0x80 | ((scalar >> 12) & 63));
+    out[written++] = (uint8_t)(0x80 | ((scalar >> 6) & 63));
+    out[written++] = (uint8_t)(0x80 | (scalar & 63));
+  }
+  return written;
 }
 
 /* Decode escapes and surrogate pairs, then require valid UTF-8. Escapes cannot
@@ -107,21 +129,7 @@ static sn_string read_json_string(parser* parser_state) {
         parser_state->bad = true;
         break;
       }
-      if (scalar < 0x80)
-        buf[written++] = (uint8_t)scalar;
-      else if (scalar < 0x800) {
-        buf[written++] = (uint8_t)(0xc0 | (scalar >> 6));
-        buf[written++] = (uint8_t)(0x80 | (scalar & 63));
-      } else if (scalar < 0x10000) {
-        buf[written++] = (uint8_t)(0xe0 | (scalar >> 12));
-        buf[written++] = (uint8_t)(0x80 | ((scalar >> 6) & 63));
-        buf[written++] = (uint8_t)(0x80 | (scalar & 63));
-      } else {
-        buf[written++] = (uint8_t)(0xf0 | (scalar >> 18));
-        buf[written++] = (uint8_t)(0x80 | ((scalar >> 12) & 63));
-        buf[written++] = (uint8_t)(0x80 | ((scalar >> 6) & 63));
-        buf[written++] = (uint8_t)(0x80 | (scalar & 63));
-      }
+      written += write_utf8(buf + written, scalar);
     } else {
       switch (character) {
         case '"':
@@ -203,11 +211,18 @@ static sn_json* read_json_value(parser* parser_state, size_t depth) {
           break;
         }
         key = read_json_string(parser_state);
-        skip_space(parser_state);
-        if (parser_state->pos == parser_state->bytes.size ||
-            parser_state->bytes.data[parser_state->pos++] != ':') {
-          parser_state->bad = true;
-          break;
+        /* Firmware can put a hash directly after a layer-table key. */
+        if (parser_state->layer_separators &&
+            parser_state->pos < parser_state->bytes.size &&
+            parser_state->bytes.data[parser_state->pos] == '#') {
+          parser_state->pos++;
+        } else {
+          skip_space(parser_state);
+          if (parser_state->pos == parser_state->bytes.size ||
+              parser_state->bytes.data[parser_state->pos++] != ':') {
+            parser_state->bad = true;
+            break;
+          }
         }
       }
       sn_json* child = read_json_value(parser_state, depth + 1);
@@ -361,8 +376,10 @@ static bool decode_unicode(sn_arena* arena, sn_bytes* result) {
     }
     return true;
   }
-  if ((bytes.size - skip) % stride || bytes.size > SIZE_MAX / 3) return false;
-  uint8_t* out = sn_alloc(arena, bytes.size, 3);
+  if ((bytes.size - skip) % stride) return false;
+  /* A UTF-16 unit needs at most three bytes, a UTF-32 scalar four. */
+  size_t units = (bytes.size - skip) / stride;
+  uint8_t* out = sn_alloc(arena, units, stride == 2 ? 3 : 4);
   if (!out) return false;
   size_t written = 0;
   uint32_t high = 0;
@@ -384,37 +401,30 @@ static bool decode_unicode(sn_arena* arena, sn_bytes* result) {
     }
     if (scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff))
       return false;
-    if (scalar < 0x80)
-      out[written++] = (uint8_t)scalar;
-    else if (scalar < 0x800) {
-      out[written++] = (uint8_t)(0xc0 | (scalar >> 6));
-      out[written++] = (uint8_t)(0x80 | (scalar & 63));
-    } else if (scalar < 0x10000) {
-      out[written++] = (uint8_t)(0xe0 | (scalar >> 12));
-      out[written++] = (uint8_t)(0x80 | ((scalar >> 6) & 63));
-      out[written++] = (uint8_t)(0x80 | (scalar & 63));
-    } else {
-      out[written++] = (uint8_t)(0xf0 | (scalar >> 18));
-      out[written++] = (uint8_t)(0x80 | ((scalar >> 12) & 63));
-      out[written++] = (uint8_t)(0x80 | ((scalar >> 6) & 63));
-      out[written++] = (uint8_t)(0x80 | (scalar & 63));
-    }
+    written += write_utf8(out + written, scalar);
   }
   if (high) return false;
   *result = (sn_bytes){out, written};
   return true;
 }
 
-/* Decode supported Unicode encodings and require one complete JSON value with
- * no trailing nonspace bytes. */
-sn_json* sn_json_read(sn_arena* arena, sn_bytes bytes) {
-  if (!decode_unicode(arena, &bytes)) return nullptr;
-  parser parser_state = {arena, sn_meter, bytes, 0, false};
+/* Require one complete JSON value with no trailing nonspace bytes. */
+static sn_json* parse_utf8(sn_arena* arena, sn_bytes bytes,
+                           bool layer_separators) {
+  parser parser_state = {.arena = arena,
+                         .meter = sn_meter,
+                         .bytes = bytes,
+                         .layer_separators = layer_separators};
   sn_json* node = read_json_value(&parser_state, 0);
   skip_space(&parser_state);
   return parser_state.bad || parser_state.pos != bytes.size || arena->failed
              ? nullptr
              : node;
+}
+
+sn_json* sn_json_read(sn_arena* arena, sn_bytes bytes) {
+  if (!decode_unicode(arena, &bytes)) return nullptr;
+  return parse_utf8(arena, bytes, false);
 }
 
 /* Return the first matching object member by bytewise key; nonobjects and null
@@ -496,27 +506,20 @@ static sn_string text_or_empty(sn_arena* arena, sn_string text) {
   return text.data ? text : sn_text(arena, (const uint8_t*)"", 0);
 }
 
-/* Decode Base64 or the quote-hash JSON variant. Only hashes immediately
- * following a quote become colons. */
+/* The quote-hash spelling occurs in the raw metadata representation. */
 static void layer_table(sn_arena* arena, sn_arena* scratch, sn_string text,
                         sn_page* page) {
   if (!sn_unset(text).data) return;
   sn_bytes bytes = {(const uint8_t*)text.data, text.length}, decoded;
-  sn_work(text.length);
-  sn_work(text.length);
-  if (text.data[0] == '[' &&
-      (strstr(text.data, "\"#") || strstr(text.data, "\":"))) {
-    uint8_t* copy = sn_alloc(scratch, bytes.size, 1);
-    if (!copy) return;
-    sn_work_memcpy(copy, bytes.data, bytes.size);
-    for (size_t index = 1; sn_work(1), (index < bytes.size); index++)
-      if (copy[index] == '#' && copy[index - 1] == '"') copy[index] = ':';
-    bytes.data = copy;
-  } else if (sn_base64(scratch, bytes, false, &decoded))
-    bytes = decoded;
+  bool raw_table = text.data[0] == '[';
+  if (!raw_table && sn_base64(scratch, bytes, false, &decoded)) bytes = decoded;
+
+  /* UTF-8 repair would corrupt a wide table's byte-order mark and code units.
+   */
+  if (!decode_unicode(scratch, &bytes)) goto fail;
   sn_string repaired = sn_text(scratch, bytes.data, bytes.size);
   bytes = (sn_bytes){(const uint8_t*)repaired.data, repaired.length};
-  sn_json* root = sn_json_read(scratch, bytes);
+  sn_json* root = parse_utf8(scratch, bytes, raw_table);
   bool ok = root && root->kind == SN_JARRAY;
   if (!ok) goto fail;
   sn_layer_info* rows = sn_alloc(arena, root->count, sizeof *rows);

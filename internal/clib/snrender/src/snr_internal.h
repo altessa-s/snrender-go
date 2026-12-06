@@ -50,7 +50,8 @@ const char* snr_writer_message(const snr_writer* writer);
 snr_status snr_output_validate(const snr_output* output, snr_error* error);
 snr_status snr_image_frame(const sn_bitmap* image, const snr_options* options,
                            size_t* size);
-snr_status snr_image_size(const sn_bitmap* image, size_t limit, size_t* width,
+snr_status snr_image_size(const sn_bitmap* image, size_t limit,
+                          const snr_options* options, size_t* width,
                           size_t* height);
 snr_status snr_decode(const sn_bitmap* encoded, size_t limit,
                       const snr_options* options, snr_bitmap* out);

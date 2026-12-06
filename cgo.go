@@ -34,5 +34,5 @@ type VersionInfo struct{ Binding, Library, RendererCommit, ReaderCommit, Drawing
 
 // Version reports the runtime library version and immutable source identities.
 func Version() VersionInfo {
-	return VersionInfo{"1.0.0", C.GoString(C.snr_version()), C.SNRGO_SNRENDER_COMMIT, C.SNRGO_SNNOTE_COMMIT, C.SNRGO_SNSPD_COMMIT}
+	return VersionInfo{"1.0.1", C.GoString(C.snr_version()), C.SNRGO_SNRENDER_COMMIT, C.SNRGO_SNNOTE_COMMIT, C.SNRGO_SNSPD_COMMIT}
 }

@@ -66,17 +66,8 @@ func (o *OverlayOptions) request() (C.snr_overlay_options, error) {
 	c.render = render
 	c.source_kind = C.snr_document_kind(o.SourceKind)
 	c.strict = C.bool(o.Strict)
-	limit := o.Limits.MaximumSourceBytes
-	if limit < 0 {
-		return c, invalid("Limits.MaximumSourceBytes must not be negative")
-	}
-	if uint64(limit) > uint64(^C.size_t(0)) {
-		return c, invalid("Limits.MaximumSourceBytes does not fit size_t")
-	}
-	if limit != 0 {
-		c.limits.maximum_source_bytes = C.size_t(limit)
-	}
-	return c, nil
+	c.limits.maximum_source_bytes, err = sizeLimit(o.Limits.MaximumSourceBytes, c.limits.maximum_source_bytes, "Limits.MaximumSourceBytes")
+	return c, err
 }
 
 func goOverlayResult(r C.snr_overlay_result) OverlayResult {

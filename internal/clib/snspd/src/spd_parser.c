@@ -37,6 +37,8 @@ static void lock_engine(void) { (void)pthread_mutex_lock(&engine_lock); }
 static void unlock_engine(void) { (void)pthread_mutex_unlock(&engine_lock); }
 #endif
 static spd_meter* engine_meter;
+/* SQLite recommends tail room when deserializing an untrusted snapshot. */
+static const size_t snapshot_padding = 32;
 
 static void* db_malloc(int n) {
   return n > 0 ? spd__internal_alloc(engine_meter, (size_t)n) : nullptr;
@@ -179,10 +181,25 @@ static void* keep(parser* p, size_t n) {
   return spd__internal_keep(p->owner, &p->meter, n);
 }
 static spd_bytes copy_bytes(parser* p, const void* data, size_t n) {
-  if (n == SIZE_MAX) return (spd_bytes){0};
+  if (n == SIZE_MAX) {
+    fail(p, SPD_ERR_LIMIT);
+    return (spd_bytes){0};
+  }
   uint8_t* out = keep(p, n + 1);
-  if (out != nullptr && n != 0) memcpy(out, data, n);
+  if (out != nullptr) {
+    if (n != 0) memcpy(out, data, n);
+    out[n] = 0;
+  }
   return (spd_bytes){out, n};
+}
+static spd_bytes copy_column(parser* p, sqlite3_stmt* s, int column,
+                             size_t size) {
+  const void* data = size == 0 ? nullptr : sqlite3_column_blob(s, column);
+  if (size != 0 && data == nullptr) {
+    sql_ok(p, sqlite3_errcode(p->db));
+    return (spd_bytes){0};
+  }
+  return copy_bytes(p, data, size);
 }
 static bool bind_name(parser* p, sqlite3_stmt* s, const char* name) {
   return sql_ok(p, sqlite3_bind_text(s, 1, name, -1, SQLITE_STATIC));
@@ -255,6 +272,16 @@ static int config_order(parser* p, const void* a, const void* b) {
                 : (x->key.length > y->key.length) -
                       (x->key.length < y->key.length);
 }
+static bool swap_entries(parser* p, unsigned char* a, unsigned char* b,
+                         size_t size) {
+  if (!work(p, size)) return false;
+  for (size_t j = 0; j < size; j++) {
+    unsigned char t = a[j];
+    a[j] = b[j];
+    b[j] = t;
+  }
+  return true;
+}
 static bool sort_entries(parser* p, void* base, size_t count, size_t size,
                          entry_order order) {
   unsigned char* bytes = base;
@@ -265,12 +292,7 @@ static bool sort_entries(parser* p, void* base, size_t count, size_t size,
       root = --start;
     else {
       --end;
-      if (!work(p, size)) return false;
-      for (size_t j = 0; j < size; j++) {
-        unsigned char t = bytes[j];
-        bytes[j] = bytes[end * size + j];
-        bytes[end * size + j] = t;
-      }
+      if (!swap_entries(p, bytes, bytes + end * size, size)) return false;
       root = 0;
     }
     while (root < end / 2) {
@@ -280,14 +302,35 @@ static bool sort_entries(parser* p, void* base, size_t count, size_t size,
         child++;
       if (p->meter.status != SPD_OK) return false;
       if (order(p, bytes + root * size, bytes + child * size) >= 0) break;
-      if (!work(p, size)) return false;
-      for (size_t j = 0; j < size; j++) {
-        unsigned char t = bytes[root * size + j];
-        bytes[root * size + j] = bytes[child * size + j];
-        bytes[child * size + j] = t;
-      }
+      if (!swap_entries(p, bytes + root * size, bytes + child * size, size))
+        return false;
       root = child;
     }
+  }
+  return p->meter.status == SPD_OK;
+}
+static bool sort_and_check_unique(parser* p, void* base, size_t count,
+                                  size_t size, entry_order order) {
+  unsigned char* bytes = base;
+  if (!sort_entries(p, bytes, count, size, order)) return false;
+
+  for (size_t i = 1; i < count; i++) {
+    int c = order(p, bytes + (i - 1) * size, bytes + i * size);
+    if (p->meter.status != SPD_OK) return false;
+    if (c == 0) return fail(p, SPD_ERR_MALFORMED);
+  }
+  return true;
+}
+static bool sort_unique(parser* p, void* base, size_t count, size_t size,
+                        entry_order order) {
+  unsigned char* entries = base;
+  /* Primary-key scans often supply the final order already. A covering index
+   * or descending key can still require a full sort. */
+  for (size_t i = 1; i < count; i++) {
+    int c = order(p, entries + (i - 1) * size, entries + i * size);
+    if (p->meter.status != SPD_OK) return false;
+    if (c == 0) return fail(p, SPD_ERR_MALFORMED);
+    if (c > 0) return sort_and_check_unique(p, base, count, size, order);
   }
   return p->meter.status == SPD_OK;
 }
@@ -324,9 +367,12 @@ static bool configs(parser* p) {
       return fail(p, SPD_ERR_LIMIT);
     }
     p->config_bytes += key_size + value_size;
-    spd_bytes key = copy_bytes(p, sqlite3_column_text(s, 0), key_size);
-    spd_bytes value = copy_bytes(p, sqlite3_column_blob(s, 1), value_size);
-    if (key.data == nullptr || value.data == nullptr) {
+    /* Keys, like values, are raw bytes. Asking SQLite for terminated text can
+     * require a second allocation before we make our own terminated copy. */
+    spd_bytes key = copy_column(p, s, 0, key_size);
+    spd_bytes value =
+        key.data == nullptr ? (spd_bytes){0} : copy_column(p, s, 1, value_size);
+    if (value.data == nullptr) {
       sqlite3_finalize(s);
       return false;
     }
@@ -337,11 +383,7 @@ static bool configs(parser* p) {
   }
   if (!finish(p, s, rc) || i != d->config_count)
     return fail(p, SPD_ERR_MALFORMED);
-  if (!sort_entries(p, entries, i, sizeof *entries, config_order)) return false;
-  for (size_t j = 1; j < i; j++)
-    if (config_order(p, &entries[j - 1], &entries[j]) == 0)
-      return fail(p, SPD_ERR_MALFORMED);
-  return p->meter.status == SPD_OK;
+  return sort_unique(p, entries, i, sizeof *entries, config_order);
 }
 static const spd_config_entry* config_get(parser* p, const char* key) {
   /* Charge an upper bound on binary lookup comparisons, including long keys. */
@@ -493,7 +535,8 @@ static bool skip(parser* p, proto* r, uint64_t tag, unsigned depth) {
   return work(p, n);
 }
 static bool layer_message(parser* p, proto r, spd_layer* l) {
-  bool has_id = false, has_name = false;
+  bool has_id = false;
+  proto name = {0};
   l->raw = (spd_bytes){r.bytes, r.size};
   while (r.pos < r.size) {
     uint64_t tag, value;
@@ -515,20 +558,46 @@ static bool layer_message(parser* p, proto r, spd_layer* l) {
         l->has_field4 = true;
       }
     } else if (field == 2 && (tag & 7u) == 2) {
-      proto name;
       if (!delimited(p, &r, &name)) return false;
-      spd_bytes b = copy_bytes(p, name.bytes, name.size);
-      if (b.data == nullptr) return false;
-      l->name = (spd_string){(const char*)b.data, b.size};
-      has_name = true;
     } else {
       if (field <= 4) return fail(p, SPD_ERR_MALFORMED);
       if (!skip(p, &r, tag, 0)) return false;
       l->unknown_field_count++;
     }
   }
-  return (has_id && has_name && l->id <= INT64_MAX) ||
-         fail(p, SPD_ERR_MALFORMED);
+  if (!has_id || name.bytes == nullptr || l->id > INT64_MAX)
+    return fail(p, SPD_ERR_MALFORMED);
+
+  /* Repeated names use the last value; raw already owns every earlier one. */
+  spd_bytes b = copy_bytes(p, name.bytes, name.size);
+  if (b.data == nullptr) return false;
+  l->name = (spd_string){(const char*)b.data, b.size};
+  return true;
+}
+static int id_order(parser* p, const void* a, const void* b) {
+  const uint64_t *x = a, *y = b;
+  if (!work(p, 1)) return 0;
+  return (*x > *y) - (*x < *y);
+}
+static bool unique_layer_ids(parser* p, size_t count) {
+  for (size_t i = 1; i < count; i++) {
+    int c = id_order(p, &p->layer_list[i - 1].id, &p->layer_list[i].id);
+    if (p->meter.status != SPD_OK) return false;
+    if (c == 0) return fail(p, SPD_ERR_MALFORMED);
+    if (c < 0) continue;
+
+    /* Sort only IDs so the public layers stay in protobuf order. The larger
+     * layer array already passed the allocation multiplication check. */
+    size_t size = count * sizeof(uint64_t);
+    if (!work(p, size)) return false;
+    uint64_t* ids = spd__internal_alloc(&p->meter, size);
+    if (ids == nullptr) return false;
+    for (size_t j = 0; j < count; j++) ids[j] = p->layer_list[j].id;
+    bool ok = sort_and_check_unique(p, ids, count, sizeof *ids, id_order);
+    spd__internal_dealloc(&p->meter, ids);
+    return ok;
+  }
+  return true;
 }
 static bool layers(parser* p) {
   const spd_config_entry* e = config_get(p, "ls");
@@ -552,11 +621,6 @@ static bool layers(parser* p) {
         } else {
           spd_layer* l = &p->layer_list[index];
           if (!layer_message(p, child, l)) return false;
-          for (size_t j = 0; j < index; j++) {
-            if (!work(p, 1)) return false;
-            if (l->id == p->owner->drawing.layers[j].id)
-              return fail(p, SPD_ERR_MALFORMED);
-          }
           p->owner->drawing.unknown_layer_field_count += l->unknown_field_count;
           index++;
         }
@@ -569,12 +633,13 @@ static bool layers(parser* p) {
     if (pass == 0) {
       if (count > SIZE_MAX / sizeof(spd_layer)) return fail(p, SPD_ERR_LIMIT);
       p->layer_list = keep(p, count * sizeof(spd_layer));
+      if (p->layer_list == nullptr) return false;
+      memset(p->layer_list, 0, count * sizeof(spd_layer));
       p->owner->drawing.layers = p->layer_list;
-      if (p->owner->drawing.layers == nullptr) return false;
       p->owner->drawing.layer_count = count;
     }
   }
-  return true;
+  return unique_layer_ids(p, count);
 }
 static bool expected_png(spd_bytes b) {
   static const uint8_t start[16] = {137, 80, 78, 71, 13,  10,  26,  10,
@@ -610,10 +675,11 @@ static bool tiles(parser* p, spd_layer* l) {
   int rc;
   size_t i = 0;
   while ((rc = sqlite3_step(s)) == SQLITE_ROW) {
-    int64_t tid = sqlite3_column_int64(s, 0);
+    int64_t tid;
     if (!work(p, 1) || i >= l->tile_count ||
         sqlite3_column_type(s, 0) != SQLITE_INTEGER ||
-        sqlite3_column_type(s, 1) != SQLITE_BLOB || tid < 0) {
+        sqlite3_column_type(s, 1) != SQLITE_BLOB ||
+        (tid = sqlite3_column_int64(s, 0)) < 0) {
       sqlite3_finalize(s);
       return fail(p, SPD_ERR_MALFORMED);
     }
@@ -624,7 +690,7 @@ static bool tiles(parser* p, spd_layer* l) {
       return fail(p, SPD_ERR_LIMIT);
     }
     p->tile_bytes += n;
-    spd_bytes b = copy_bytes(p, sqlite3_column_blob(s, 1), n);
+    spd_bytes b = copy_column(p, s, 1, n);
     if (b.data == nullptr) {
       sqlite3_finalize(s);
       return false;
@@ -643,12 +709,7 @@ static bool tiles(parser* p, spd_layer* l) {
   }
   if (!finish(p, s, rc) || i != l->tile_count)
     return fail(p, SPD_ERR_MALFORMED);
-  if (!sort_entries(p, list, i, sizeof *list, tile_order)) return false;
-  for (size_t j = 1; j < i; j++) {
-    if (!work(p, 1)) return false;
-    if (list[j - 1].tid == list[j].tid) return fail(p, SPD_ERR_MALFORMED);
-  }
-  return true;
+  return sort_unique(p, list, i, sizeof *list, tile_order);
 }
 static bool extras(parser* p) {
   size_t count;
@@ -703,7 +764,7 @@ static bool setup(parser* p, uint8_t* input, size_t size) {
       !sql_ok(p, sqlite3_db_config(p->db, SQLITE_DBCONFIG_LOOKASIDE, nullptr, 0,
                                    0)) ||
       !sql_ok(p, sqlite3_deserialize(p->db, "main", input, (sqlite3_int64)size,
-                                     (sqlite3_int64)size,
+                                     (sqlite3_int64)(size + snapshot_padding),
                                      SQLITE_DESERIALIZE_READONLY)))
     return false;
   return sql_ok(
@@ -719,7 +780,9 @@ spd_status spd_open(const void* data, size_t size, const spd_options* options,
   p.meter.work = p.options.limits.max_work;
   if (data == nullptr || output == nullptr)
     p.status = SPD_ERR_INVALID_ARGUMENT;
-  else if (size > p.options.limits.max_file_size || size > INT64_MAX)
+  else if (size > p.options.limits.max_file_size ||
+           size > SIZE_MAX - snapshot_padding ||
+           size > (uint64_t)INT64_MAX - snapshot_padding)
     p.status = SPD_ERR_LIMIT;
   else if (size < 16)
     p.status = SPD_ERR_UNEXPECTED_EOF;
@@ -738,10 +801,13 @@ spd_status spd_open(const void* data, size_t size, const spd_options* options,
       /* Wait before allocating the snapshot so queued opens do not each
        * retain a full input copy. */
       lock_engine();
-      uint8_t* input =
-          work(&p, size) ? spd__internal_alloc(&p.meter, size) : nullptr;
+      size_t capacity = size + snapshot_padding;
+      uint8_t* input = work(&p, capacity)
+                           ? spd__internal_alloc(&p.meter, capacity)
+                           : nullptr;
       if (input != nullptr) {
         memcpy(input, data, size);
+        memset(input + size, 0, snapshot_padding);
         p.owner->drawing.had_wal_header = input[18] == 2 || input[19] == 2;
         /* SQLite documents this normalization for deserialize. The supplied
          * bytes must already be a self-contained snapshot; no sidecar is read.

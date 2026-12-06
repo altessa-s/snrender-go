@@ -54,19 +54,17 @@ sn_rle_result sn_rle(sn_bytes bytes, size_t total, size_t block,
       return SN_RLE_OVERSHOOT;
     }
   }
+  if (!held) return cursor == total ? SN_RLE_COMPLETE : SN_RLE_UNDERSHOOT;
+
   /* A final held run has no low byte. The writer truncates its high part
    * to the largest power-of-two expansion that fits the remaining pixels. */
-  if (held) {
-    for (int shift = RLE_HELD_SHIFT; sn_work(1), (shift >= 0); shift--) {
-      size_t run = ((size_t)(held_length & RLE_LENGTH_MASK) + 1)
-                   << (unsigned)shift;
-      if (run <= total - cursor) {
-        (void)write_run(output, total, &cursor, held_code, run);
-        break;
-      }
-    }
+  for (int shift = RLE_HELD_SHIFT; sn_work(1), (shift >= 0); shift--) {
+    size_t run = ((size_t)(held_length & RLE_LENGTH_MASK) + 1)
+                 << (unsigned)shift;
+    if (write_run(output, total, &cursor, held_code, run))
+      return cursor == total ? SN_RLE_COMPLETE : SN_RLE_UNDERSHOOT;
   }
-  return cursor == total ? SN_RLE_COMPLETE : SN_RLE_UNDERSHOOT;
+  return SN_RLE_OVERSHOOT;
 }
 
 /* Sheet inference uses the ordinary block size only; a permissive fallback

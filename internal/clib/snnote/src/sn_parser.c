@@ -169,8 +169,8 @@ static bool parse_page(sn_arena* arena, sn_bytes file, page_key key,
     parsed_page->layer_count++;
   }
   parsed_page->layers = layers;
-  sn_string machine = sn_unset(sn_field_value(fields, "PAGEMACHINETYPE"));
-  sn_size named = sn_sheet(machine);
+  /* Machine code 0 identifies the A5 sheet. */
+  sn_size named = sn_sheet(sn_field_value(fields, "PAGEMACHINETYPE"));
   if (named.width != 0) sheet = named;
   for (size_t index = 0; sn_work(1), (index < parsed_page->layer_count);
        index++)
@@ -246,7 +246,9 @@ static sn_status parse_notebook(const uint8_t* data, size_t size,
     return sn_error_at(err, SN_ERR_UNSUPPORTED_FORMAT, 0,
                        "file signature at offset 0");
   int64_t version = 0;
-  if (!sn_integer((sn_string){(const char*)data + FILE_SIGNATURE_SIZE,
+  if (size == FILE_SIGNATURE_SIZE || data[FILE_SIGNATURE_SIZE] < '0' ||
+      data[FILE_SIGNATURE_SIZE] > '9' ||
+      !sn_integer((sn_string){(const char*)data + FILE_SIGNATURE_SIZE,
                               size - FILE_SIGNATURE_SIZE < FILE_VERSION_SIZE
                                   ? size - FILE_SIGNATURE_SIZE
                                   : FILE_VERSION_SIZE},

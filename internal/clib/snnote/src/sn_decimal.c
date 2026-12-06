@@ -217,7 +217,13 @@ static bool decimal_read(sn_string text, double* out, bool fast) {
   int halfway = compare_integer(&numerator, &denominator);
   if (halfway > 0 || (halfway == 0 && (sticky || (significand & 1))))
     significand++;
-  double value = ldexp((double)significand, binary_exponent - bits + 1);
+  /* ldexp follows the host rounding mode on overflow. The significand above
+   * has already been rounded to nearest, including a carry into bit 54. */
+  double value = binary_exponent >= DBL_MAX_EXP ||
+                         (binary_exponent == DBL_MAX_EXP - 1 &&
+                          significand == (UINT64_C(1) << DBL_MANT_DIG))
+                     ? INFINITY
+                     : ldexp((double)significand, binary_exponent - bits + 1);
   *out = negative ? -value : value;
   return true;
 }

@@ -14,7 +14,7 @@ extern "C" {
 #endif
 #define SNNOTE_VERSION_MAJOR 1
 #define SNNOTE_VERSION_MINOR 0
-#define SNNOTE_VERSION_PATCH 0
+#define SNNOTE_VERSION_PATCH 1
 #define SNNOTE_STRINGIFY_(x) #x
 #define SNNOTE_STRINGIFY(x) SNNOTE_STRINGIFY_(x)
 #define SNNOTE_VERSION_STRING                                      \

@@ -232,6 +232,7 @@ void sn_annotations(sn_arena* arena, sn_bytes file, sn_notebook* notebook,
                       : is_keyword ? SN_CACHE_KEYWORD
                                    : SN_CACHE_LINK;
     if (!sn_block(file, address, &block)) goto bad;
+    if (!block.data) continue;
     if (sn_cached(arena, sn_offset(arena, block.data), SN_CACHE_INVALID,
                   annotation_kind))
       goto report_bad;

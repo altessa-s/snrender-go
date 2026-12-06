@@ -7,4 +7,4 @@
 package snrender
 
 // LibraryVersion is the version of snrender-lib recorded in internal/clib/VERSION.
-const LibraryVersion = "v1.0.0"
+const LibraryVersion = "v1.0.1"

@@ -43,7 +43,6 @@ void* spd__internal_keep(spd_owner* owner, spd_meter* meter, size_t size) {
     spd_block* block = (spd_block*)data - 1;
     block->h.next = owner->blocks;
     owner->blocks = block;
-    memset(data, 0, size);
   }
   return data;
 }

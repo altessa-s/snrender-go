@@ -154,7 +154,7 @@ Nil options and `Options{}` select library defaults. `DefaultOptions` and
 | `Background` | Optional straight sRGB canvas color; channels must be finite in [0,1] |
 | `DisableRecognition` | Omits invisible PDF text |
 | `StrictImages` | Aborts on damaged image layers instead of logging and skipping |
-| `Title` | UTF-8 PDF metadata; empty selects the C default; embedded NUL is rejected |
+| `Title` | UTF-8 PDF metadata; empty selects the C default; embedded NUL is rejected, and invalid UTF-8 is rejected on notebook PDF exports; not applied by image/SVG renders or overlay exports |
 | `Progress` | PDF completion counts, initially zero, then after each completed page |
 | `Limits` | Value struct; each zero field uses its library default |
 
@@ -412,7 +412,10 @@ reader's `spd_` helpers. SQLite stays static inside the parser and retains its
 public-domain provenance. Upstream PDFKit code uses explicit `@finally` releases
 and catches exceptions inside each autorelease pool under plain `-fobjc-arc`. Run it on
 macOS with the Cairo stack and a fetched PDFium SDK installed. It reads immutable
-Git objects, so no tag checkout or temporary worktree is necessary:
+Git objects, so no tag checkout or temporary worktree is necessary. The revisions
+themselves are fixed in the script: to move to a new release, first edit `PINS`
+(full commits) and `VERSIONS` (tags) in `scripts/vendor.py` and the binding version
+in `cgo.go`; the `--snnote`, `--snrender` and `--snspd` paths only supply the Git objects.
 
 ```sh
 python3 scripts/vendor.py --snnote ../snnote-lib --snrender ../snrender-lib --snspd ../snspd-lib --pdfium "$HOME/pdfium"

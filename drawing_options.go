@@ -43,10 +43,14 @@ func DefaultDrawingParseOptions() DrawingParseOptions {
 	c := C.spd_options_default()
 	l := c.limits
 	return DrawingParseOptions{Limits: DrawingParseLimits{
-		MaximumFileSize: int(l.max_file_size), MaximumLayers: int(l.max_layers), MaximumTilesPerLayer: int(l.max_tiles_per_layer), MaximumTileBytes: int(l.max_tile_bytes), MaximumTotalTileBytes: int(l.max_total_tile_bytes), MaximumConfigEntries: int(l.max_config_entries), MaximumConfigBytes: int(l.max_config_bytes), MaximumMemoryBytes: int(l.max_memory_bytes), MaximumWork: uint64(l.max_work),
+		MaximumFileSize: int(l.max_file_size), MaximumLayers: int(l.max_layers), MaximumTilesPerLayer: int(l.max_tiles_per_layer),
+		MaximumTileBytes: int(l.max_tile_bytes), MaximumTotalTileBytes: int(l.max_total_tile_bytes), MaximumConfigEntries: int(l.max_config_entries),
+		MaximumConfigBytes: int(l.max_config_bytes), MaximumMemoryBytes: int(l.max_memory_bytes), MaximumWork: uint64(l.max_work),
 	}, Strict: bool(c.strict), RequirePNG128: bool(c.require_png_128)}
 }
 
+// request converts the parse options and limits to their C layout, refusing values that are
+// negative or do not fit.
 func (o DrawingParseOptions) request() (C.spd_options, error) {
 	c := C.spd_options_default()
 	c.strict, c.require_png_128 = C.bool(o.Strict), C.bool(o.RequirePNG128)
@@ -100,9 +104,13 @@ func DefaultDrawingOptions() DrawingOptions {
 	if c.page == C.SNR_SPD_CANVAS {
 		page = DrawingCanvas
 	}
-	return DrawingOptions{Page: page, Scale: r.Scale, DPI: float64(c.dpi), Background: r.Background, HideReferenceLayer: !bool(c.include_reference_layer), StrictTiles: r.StrictImages, Limits: r.Limits, MaximumTiles: int(c.maximum_tiles), MaximumDecodedBytes: int(c.maximum_decoded_bytes), Parse: DefaultDrawingParseOptions()}
+	return DrawingOptions{Page: page, Scale: r.Scale, DPI: float64(c.dpi), Background: r.Background,
+		HideReferenceLayer: !bool(c.include_reference_layer), StrictTiles: r.StrictImages, Limits: r.Limits, MaximumTiles: int(c.maximum_tiles),
+		MaximumDecodedBytes: int(c.maximum_decoded_bytes), Parse: DefaultDrawingParseOptions()}
 }
 
+// request converts the drawing options to their C layout, together with the C parse options,
+// refusing values that are negative or do not fit.
 func (o *DrawingOptions) request() (C.snr_spd_options, C.spd_options, error) {
 	c := C.snr_spd_options_default()
 	var parse DrawingParseOptions

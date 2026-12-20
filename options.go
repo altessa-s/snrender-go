@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"math"
 	"strings"
@@ -27,9 +28,13 @@ type Limits struct {
 
 // DefaultLimits reads the defaults from the linked C library.
 func DefaultLimits() Limits { return goLimits(C.snr_limits_default()) }
+
+// goLimits converts C limits to a Limits value.
 func goLimits(l C.snr_limits) Limits {
 	return Limits{
-		MaximumPixels: int(l.maximum_pixels), MaximumDecodedPixels: int(l.maximum_decoded_pixels), MaximumPages: int(l.maximum_pages), MaximumWork: int(l.maximum_work), MaximumOutputBytes: int(l.maximum_output_bytes), MaximumDocumentWork: uint64(l.maximum_document_work), MinimumScale: float64(l.minimum_scale), MaximumScale: float64(l.maximum_scale),
+		MaximumPixels: int(l.maximum_pixels), MaximumDecodedPixels: int(l.maximum_decoded_pixels), MaximumPages: int(l.maximum_pages),
+		MaximumWork: int(l.maximum_work), MaximumOutputBytes: int(l.maximum_output_bytes), MaximumDocumentWork: uint64(l.maximum_document_work),
+		MinimumScale: float64(l.minimum_scale), MaximumScale: float64(l.maximum_scale),
 	}
 }
 
@@ -52,14 +57,19 @@ func DefaultOptions() Options {
 	return goOptions(C.snr_options_default())
 }
 
+// goOptions converts C options to an Options value.
 func goOptions(c C.snr_options) Options {
 	l := goLimits(c.limits)
-	o := Options{Scale: float64(c.scale), HideBackground: !bool(c.include_background), DisableRecognition: !bool(c.recognition), StrictImages: bool(c.strict_images), Limits: l}
+	o := Options{Scale: float64(c.scale), HideBackground: !bool(c.include_background), DisableRecognition: !bool(c.recognition),
+		StrictImages: bool(c.strict_images), Limits: l}
 	if c.has_background {
 		o.Background = &Color{float64(c.background.red), float64(c.background.green), float64(c.background.blue), float64(c.background.alpha)}
 	}
 	return o
 }
+
+// request converts the options to their C layout, refusing a title with a NUL byte and values that
+// are negative or do not fit.
 func (o *Options) request() (C.snr_options, error) {
 	c := C.snr_options_default()
 	if o == nil {
@@ -118,6 +128,8 @@ func (o *Options) request() (C.snr_options, error) {
 	return c, nil
 }
 
+// sizeLimit converts a limit to a C size, using fallback when value is 0 and refusing a negative
+// or oversize value under name.
 func sizeLimit(value int, fallback C.size_t, name string) (C.size_t, error) {
 	if value < 0 {
 		return 0, invalid(name + " must not be negative")

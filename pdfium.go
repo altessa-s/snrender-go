@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"runtime/cgo"
 	"sync"
@@ -39,11 +40,16 @@ func SetPDFiumLock(mu *sync.Mutex) error {
 	return nil
 }
 
+// snrgoPDFiumLock is the callback the C library calls to take the process-wide PDFium lock, which
+// is a Go mutex held under the handle.
+//
 //export snrgoPDFiumLock
 func snrgoPDFiumLock(handle C.uintptr_t) {
 	cgo.Handle(handle).Value().(*sync.Mutex).Lock()
 }
 
+// snrgoPDFiumUnlock is the callback the C library calls to release the PDFium lock.
+//
 //export snrgoPDFiumUnlock
 func snrgoPDFiumUnlock(handle C.uintptr_t) {
 	cgo.Handle(handle).Value().(*sync.Mutex).Unlock()

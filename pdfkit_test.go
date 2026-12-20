@@ -13,14 +13,18 @@ import (
 	"testing"
 )
 
-// Exercise upstream's explicit cleanup under plain -fobjc-arc by injecting
-// PDFKit exceptions and observing deallocation.
+// TestPDFKitExceptionCleanup pins that upstream's explicit cleanup, built under plain -fobjc-arc, releases every
+// document and drains every autorelease pool when PDFKit exceptions are injected.
 func TestPDFKitExceptionCleanup(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pdfkit-exceptions")
-	cmd := exec.Command("cc", "-std=c2x", "-fobjc-arc", "-I.", "-Iinternal/clib/snrender/include", "-Iinternal/clib/snrender/src", "-Iinternal/clib/snnote/include", "-framework", "PDFKit", "-framework", "CoreGraphics", "-framework", "Foundation", "testdata/pdf-text/exception_cleanup.m", "-o", path)
+
+	cmd := exec.Command("cc", "-std=c2x", "-fobjc-arc", "-I.", "-Iinternal/clib/snrender/include", "-Iinternal/clib/snrender/src",
+		"-Iinternal/clib/snnote/include", "-framework", "PDFKit", "-framework", "CoreGraphics", "-framework", "Foundation",
+		"testdata/pdf-text/exception_cleanup.m", "-o", path)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build PDFKit exception probe: %v\n%s", err, out)
 	}
+
 	out, err := exec.Command(path).CombinedOutput()
 	if err != nil || !bytes.Contains(out, []byte("released 400/400 documents, drained 400/400 pools")) {
 		t.Fatalf("PDFKit exception cleanup: %v\n%s", err, out)

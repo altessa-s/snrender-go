@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"context"
 	"image"
@@ -36,6 +37,8 @@ func (n *Notebook) HasAnnotations(page int) (bool, error) {
 	return bool(found), nil
 }
 
+// overlay draws the notebook's annotations over pages of pdf as the given output kind. It writes
+// to w instead of keeping the bytes when w is not nil.
 func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind int, o *OverlayOptions, w io.Writer) (*renderResult, error) {
 	if ctx == nil {
 		return nil, invalid("nil context")
@@ -74,7 +77,8 @@ func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind in
 		defer func() { *o.Result = goOverlayResult(report) }()
 	}
 	var e C.snr_error
-	status := C.snrgo_overlay(p, (*C.uint8_t)(unsafe.Pointer(&pdf[0])), C.size_t(len(pdf)), C.size_t(page), C.size_t(count), C.int(kind), &request, C.uintptr_t(c.handle), C.bool(w != nil), &buffer, &bitmap, &report, &e)
+	status := C.snrgo_overlay(p, (*C.uint8_t)(unsafe.Pointer(&pdf[0])), C.size_t(len(pdf)), C.size_t(page), C.size_t(count), C.int(kind), &request,
+		C.uintptr_t(c.handle), C.bool(w != nil), &buffer, &bitmap, &report, &e)
 	runtime.KeepAlive(pdf)
 	if err := c.resultError(status, &e); err != nil {
 		return nil, err

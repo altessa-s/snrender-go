@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"context"
 	"fmt"
@@ -27,6 +28,7 @@ type DrawingParseError struct {
 	Message string
 }
 
+// Error returns the text of the error, with its message when there is one.
 func (e *DrawingParseError) Error() string {
 	if e.Message == "" {
 		return fmt.Sprintf("snrender: drawing parse: %s", e.Status)
@@ -42,6 +44,8 @@ func (e *DrawingParseError) Is(target error) bool {
 	return (&ParseError{Status: e.Status}).Is(target)
 }
 
+// drawingParseError converts a C drawing reader error to a DrawingParseError, mapping its limit
+// code onto ParseLimit.
 func drawingParseError(status C.spd_status, e *C.spd_error) error {
 	// snspd has no image-encoding statuses; its limit code differs from snnote's.
 	s := ParseStatus(status)
@@ -51,6 +55,8 @@ func drawingParseError(status C.spd_status, e *C.spd_error) error {
 	return &DrawingParseError{Status: s, Value: int64(e.value), Message: C.GoString(&e.message[0])}
 }
 
+// drawing renders the drawing in data as the given output kind, and returns the encoded bytes,
+// bitmap or raster. It writes to w instead of keeping the bytes when w is not nil.
 func drawing(ctx context.Context, data []byte, kind int, o *DrawingOptions, w io.Writer) (*renderResult, error) {
 	if ctx == nil {
 		return nil, invalid("nil context")

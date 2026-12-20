@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"errors"
 	"fmt"
@@ -38,6 +39,7 @@ type Error struct {
 	Cause   error
 }
 
+// Error returns the text of the error, with its message when there is one.
 func (e *Error) Error() string {
 	if e.Message == "" {
 		return fmt.Sprintf("snrender: %s", e.Status)
@@ -65,11 +67,15 @@ var (
 	ErrClosed          = errors.New("snrender: notebook is closed")
 )
 
+// invalid returns an invalid-argument Error with message.
 func invalid(message string) error { return &Error{Status: StatusInvalidArgument, Message: message} }
+
+// invalidPage returns an invalid-argument Error with message that names page, clamped at 0.
 func invalidPage(page int, message string) error {
 	return &Error{Status: StatusInvalidArgument, Index: uint64(max(page, 0)), Message: message}
 }
 
+// cError converts a C status and error record to an Error.
 func cError(status C.snr_status, e *C.snr_error) *Error {
 	return &Error{Status: Status(status), Index: uint64(e.index), Message: C.GoString(&e.message[0])}
 }
@@ -106,6 +112,7 @@ func (s ParseStatus) String() string {
 	return C.GoString(C.sn_status_string(status))
 }
 
+// Error returns the text of the error, with its message when there is one.
 func (e *ParseError) Error() string {
 	if e.Message == "" {
 		return fmt.Sprintf("snrender: parse: %s", e.Status)

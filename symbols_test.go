@@ -21,11 +21,14 @@ import (
 func definedSymbols(t *testing.T) []string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "symbols.test")
+
 	cmd := exec.Command("go", "test", "-c", "-tags="+testTags, "-ldflags=-s=false -w=false", "-o", path, ".")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build symbol binary: %v\n%s", err, out)
 	}
+
 	var names []string
+
 	switch runtime.GOOS {
 	case "darwin":
 		f, err := macho.Open(path)
@@ -33,9 +36,11 @@ func definedSymbols(t *testing.T) []string {
 			t.Fatal(err)
 		}
 		defer f.Close()
+
 		if f.Symtab == nil {
 			t.Fatal("the executable has no symbol table")
 		}
+
 		for _, s := range f.Symtab.Syms {
 			// N_SECT: defined in a section of this file. The package is
 			// compiled with hidden visibility, so the linker demotes every
@@ -53,14 +58,17 @@ func definedSymbols(t *testing.T) []string {
 			t.Fatal(err)
 		}
 		defer f.Close()
+
 		syms, err := f.Symbols()
 		if err != nil {
 			t.Fatal("the executable has no symbol table")
 		}
+
 		for _, s := range syms {
 			// A hidden symbol is local in the linked executable but keeps
 			// its hidden visibility, which tells it from a static one.
 			bind := elf.ST_BIND(s.Info)
+
 			hidden := elf.ST_VISIBILITY(s.Other) == elf.STV_HIDDEN
 			if s.Section != elf.SHN_UNDEF && (bind == elf.STB_GLOBAL || bind == elf.STB_WEAK || hidden) {
 				names = append(names, s.Name)
@@ -72,9 +80,11 @@ func definedSymbols(t *testing.T) []string {
 			t.Fatal(err)
 		}
 		defer f.Close()
+
 		if len(f.Symbols) == 0 {
 			t.Fatal("the executable has no symbol table")
 		}
+
 		for _, s := range f.Symbols {
 			// External (storage class 2) and defined in a section of
 			// this file; x86-64 COFF names carry no leading underscore.
@@ -85,6 +95,7 @@ func definedSymbols(t *testing.T) []string {
 	default:
 		t.Skip("no symbol reader for " + runtime.GOOS)
 	}
+
 	return names
 }
 
@@ -94,17 +105,20 @@ func definedSymbols(t *testing.T) []string {
 // did not rename would show here under its own name.
 func TestVendoredSymbolsArePrefixed(t *testing.T) {
 	renamed := 0
+
 	for _, name := range definedSymbols(t) {
 		if strings.HasPrefix(name, "snrgo_sn") || strings.HasPrefix(name, "snrgo_spe_") || strings.HasPrefix(name, "snrgo_spd_") {
 			renamed++
 			continue
 		}
+
 		for _, prefix := range []string{"sn_", "snr_", "spe_", "spd_", "sqlite3"} {
 			if strings.HasPrefix(name, prefix) {
 				t.Errorf("%s is linked under its own name", name)
 			}
 		}
 	}
+
 	if renamed < 40 {
 		t.Fatalf("only %d renamed symbols found", renamed)
 	}

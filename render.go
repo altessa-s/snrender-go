@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"context"
 	"image"
@@ -19,12 +20,16 @@ import (
 // AllPages selects every page from the inclusive starting index in PDF calls.
 const AllPages = -1
 
+// renderResult holds what one render produced: the encoded bytes, a bitmap or a raster, depending
+// on the output kind.
 type renderResult struct {
 	bytes  []byte
 	bitmap *image.RGBA
 	raster *Raster
 }
 
+// render renders count pages from page as the given output kind. It writes to w instead of keeping
+// the bytes when w is not nil.
 func (n *Notebook) render(ctx context.Context, page, count, kind int, o *Options, w io.Writer) (*renderResult, error) {
 	if ctx == nil {
 		return nil, invalid("nil context")
@@ -70,7 +75,8 @@ func (n *Notebook) render(ctx context.Context, page, count, kind int, o *Options
 	defer C.snr_bitmap_free(&bitmap)
 	defer C.snr_raster_free(&raster)
 	var e C.snr_error
-	status := C.snrgo_render(p, C.size_t(page), C.size_t(count), C.int(kind), &request, C.uintptr_t(c.handle), C.bool(w != nil && kind >= 2), &buffer, &bitmap, &raster, &e)
+	status := C.snrgo_render(p, C.size_t(page), C.size_t(count), C.int(kind), &request, C.uintptr_t(c.handle), C.bool(w != nil && kind >= 2), &buffer,
+		&bitmap, &raster, &e)
 	if err := c.resultError(status, &e); err != nil {
 		return nil, err
 	}
@@ -102,6 +108,7 @@ func (n *Notebook) render(ctx context.Context, page, count, kind int, o *Options
 	return result, nil
 }
 
+// copyBitmap copies a C bitmap into a Go RGBA image.
 func copyBitmap(b *C.snr_bitmap) (*image.RGBA, error) {
 	data, err := copyBytes(unsafe.Pointer(b.pixels), uint64(b.stride)*uint64(b.height))
 	if err != nil {
@@ -144,6 +151,7 @@ func (n *Notebook) Raster(ctx context.Context, page int, o *Options) (*Raster, e
 	return r.raster, nil
 }
 
+// encoded renders pages as the given output kind and returns the encoded bytes.
 func (n *Notebook) encoded(ctx context.Context, page, count, kind int, o *Options) ([]byte, error) {
 	r, err := n.render(ctx, page, count, kind, o, nil)
 	if err != nil {

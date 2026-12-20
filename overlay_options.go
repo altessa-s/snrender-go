@@ -51,9 +51,12 @@ type OverlayOptions struct {
 // DefaultOverlayOptions reads independent defaults from the linked C library.
 func DefaultOverlayOptions() OverlayOptions {
 	c := C.snr_overlay_options_default()
-	return OverlayOptions{Render: goOptions(c.render), SourceKind: DocumentKind(c.source_kind), Strict: bool(c.strict), Limits: OverlayLimits{MaximumSourceBytes: int(c.limits.maximum_source_bytes)}}
+	return OverlayOptions{Render: goOptions(c.render), SourceKind: DocumentKind(c.source_kind), Strict: bool(c.strict),
+		Limits: OverlayLimits{MaximumSourceBytes: int(c.limits.maximum_source_bytes)}}
 }
 
+// request converts the overlay options to their C layout, refusing values that are negative or do
+// not fit.
 func (o *OverlayOptions) request() (C.snr_overlay_options, error) {
 	c := C.snr_overlay_options_default()
 	if o == nil {
@@ -70,6 +73,7 @@ func (o *OverlayOptions) request() (C.snr_overlay_options, error) {
 	return c, err
 }
 
+// goOverlayResult converts the C overlay report to an OverlayResult.
 func goOverlayResult(r C.snr_overlay_result) OverlayResult {
 	return OverlayResult{
 		AnnotatedPagesDrawn: int(r.annotated_pages_drawn), SheetsDropped: int(r.sheets_dropped), HighlightsDropped: int(r.highlights_dropped),

@@ -154,7 +154,7 @@ Nil options and `Options{}` select library defaults. `DefaultOptions` and
 | `Background` | Optional straight sRGB canvas color; channels must be finite in [0,1] |
 | `DisableRecognition` | Omits invisible PDF text |
 | `StrictImages` | Aborts on damaged image layers instead of logging and skipping |
-| `Title` | UTF-8 PDF metadata; empty selects the C default; embedded NUL is rejected |
+| `Title` | UTF-8 PDF metadata; empty selects the C default; embedded NUL is rejected, and invalid UTF-8 is rejected on notebook PDF exports; not applied by image/SVG renders or overlay exports |
 | `Progress` | PDF completion counts, initially zero, then after each completed page |
 | `Limits` | Value struct; each zero field uses its library default |
 
@@ -389,10 +389,10 @@ only those metadata fields when comparing buffer and writer output.
 
 ## Sources and validation
 
-Binding version: **1.0.1**. `Version()` reports the runtime renderer version and:
+Binding version: **1.0.2**. `Version()` reports the runtime renderer version and:
 
-- [snrender-lib v1.0.1](https://github.com/altessa-s/snrender-lib/tree/v1.0.1): `162d72179211173063c8c7af70b5c9b79b18ccf7`.
-- [snspd-lib v1.0.1](https://github.com/altessa-s/snspd-lib/tree/v1.0.1): `8f225093320433c2c5001226bd1f3db5cf236403`.
+- [snrender-lib v1.0.2](https://github.com/altessa-s/snrender-lib/tree/v1.0.2): `1240c177fa339c5e88634d633ece9314ff13c13a`.
+- [snspd-lib v1.0.2](https://github.com/altessa-s/snspd-lib/tree/v1.0.2): `a5dc869f569d5bc096853de3fa01d2b32ba3d9ad`.
 - [snnote-lib v1.0.1](https://github.com/altessa-s/snnote-lib/tree/v1.0.1): `cfeee847444059e19a2bbf4be0fdf66ce388f4a3`.
 
 `LibraryVersion` is generated from `internal/clib/VERSION` and checked by the
@@ -412,7 +412,10 @@ reader's `spd_` helpers. SQLite stays static inside the parser and retains its
 public-domain provenance. Upstream PDFKit code uses explicit `@finally` releases
 and catches exceptions inside each autorelease pool under plain `-fobjc-arc`. Run it on
 macOS with the Cairo stack and a fetched PDFium SDK installed. It reads immutable
-Git objects, so no tag checkout or temporary worktree is necessary:
+Git objects, so no tag checkout or temporary worktree is necessary. The revisions
+themselves are fixed in the script: to move to a new release, first edit `PINS`
+(full commits) and `VERSIONS` (tags) in `scripts/vendor.py` and the binding version
+in `cgo.go`; the `--snnote`, `--snrender` and `--snspd` paths only supply the Git objects.
 
 ```sh
 python3 scripts/vendor.py --snnote ../snnote-lib --snrender ../snrender-lib --snspd ../snspd-lib --pdfium "$HOME/pdfium"

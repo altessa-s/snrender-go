@@ -107,9 +107,9 @@ jobs:
       - name: Link beside snnote-go
         run: go -C internal/coexist test -mod=readonly -count=1 ./...
 
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
-          version: v2.15
+          version: v2.16
       # The action above lints the root module, which on Linux is the Cairo
       # build; the nested module, with its sibling bindings, is linted separately.
       - name: Lint the coexistence module
@@ -133,7 +133,7 @@ jobs:
           # The root module has no dependencies and so no go.sum; the nested
           # module's is the only one there is to key the cache on.
           cache-dependency-path: internal/coexist/go.sum
-      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: UCRT64
           update: false

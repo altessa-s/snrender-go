@@ -162,7 +162,7 @@ func TestCancellationPrecedesClosingRefusal(t *testing.T) {
 }
 func TestVersionAndProgress(t *testing.T) {
 	v := snrender.Version()
-	if v.Binding != "1.0.1" || v.Library != "1.0.1" || v.RendererCommit != "162d72179211173063c8c7af70b5c9b79b18ccf7" || v.ReaderCommit != "cfeee847444059e19a2bbf4be0fdf66ce388f4a3" || v.DrawingReaderCommit != "8f225093320433c2c5001226bd1f3db5cf236403" || snrender.LibraryVersion != "v1.0.1" {
+	if v.Binding != "1.0.2" || v.Library != "1.0.2" || v.RendererCommit != "1240c177fa339c5e88634d633ece9314ff13c13a" || v.ReaderCommit != "cfeee847444059e19a2bbf4be0fdf66ce388f4a3" || v.DrawingReaderCommit != "a5dc869f569d5bc096853de3fa01d2b32ba3d9ad" || snrender.LibraryVersion != "v1.0.2" {
 		t.Fatalf("version %+v", v)
 	}
 	n := open(t, fixture)

@@ -18,14 +18,14 @@ import shutil
 import subprocess
 import tempfile
 
-PINS = {'snspd': '8f225093320433c2c5001226bd1f3db5cf236403',
+PINS = {'snspd': 'a5dc869f569d5bc096853de3fa01d2b32ba3d9ad',
         'snnote': 'cfeee847444059e19a2bbf4be0fdf66ce388f4a3',
-        'snrender': '162d72179211173063c8c7af70b5c9b79b18ccf7'}
-VERSIONS = {'snspd': 'v1.0.1', 'snnote': 'v1.0.1', 'snrender': 'v1.0.1'}
+        'snrender': '1240c177fa339c5e88634d633ece9314ff13c13a'}
+VERSIONS = {'snspd': 'v1.0.2', 'snnote': 'v1.0.1', 'snrender': 'v1.0.2'}
 # Match snspd-lib CMakeLists.txt. SQLite is static inside spd_parser.c.
 SQLITE = '''OS_OTHER=1 THREADSAFE=0 DEFAULT_MEMSTATUS=0 ZERO_MALLOC=1
 OMIT_LOAD_EXTENSION=1 DQS=0 OMIT_WAL=1 OMIT_SHARED_CACHE=1 OMIT_UTF16=1
-OMIT_DEPRECATED=1 OMIT_TCL_VARIABLE=1 OMIT_TRACE=1 OMIT_LOCALTIME=1 TEMP_STORE=3
+OMIT_DEPRECATED=1 OMIT_TCL_VARIABLE=1 OMIT_TRACE=1 OMIT_LOCALTIME=1 OMIT_JSON=1 TEMP_STORE=3
 DEFAULT_LOOKASIDE=0,0 ENABLE_API_ARMOR=1 MAX_LENGTH=67108864 MAX_SQL_LENGTH=4096
 MAX_COLUMN=32 MAX_EXPR_DEPTH=32 MAX_VARIABLE_NUMBER=8'''.split()
 PACKAGES = ['cairo', 'cairo-ft', 'freetype2', 'gdk-pixbuf-2.0', 'zlib']

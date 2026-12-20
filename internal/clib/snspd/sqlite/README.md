@@ -13,22 +13,24 @@ SQLite dependency is required, and the host's SQLite is never configured.
 Compile options are kept in CMakeLists.txt: OS_OTHER, THREADSAFE=0,
 DEFAULT_MEMSTATUS=0, ZERO_MALLOC, OMIT_LOAD_EXTENSION, DQS=0, OMIT_WAL,
 OMIT_SHARED_CACHE, OMIT_UTF16, OMIT_DEPRECATED, OMIT_TCL_VARIABLE, OMIT_TRACE,
-TEMP_STORE=3, DEFAULT_LOOKASIDE=0,0, ENABLE_API_ARMOR, MAX_LENGTH=67108864,
-MAX_SQL_LENGTH=4096, MAX_COLUMN=32, MAX_EXPR_DEPTH=32, MAX_VARIABLE_NUMBER=8.
+OMIT_LOCALTIME, OMIT_JSON, TEMP_STORE=3, DEFAULT_LOOKASIDE=0,0, ENABLE_API_ARMOR,
+MAX_LENGTH=67108864, MAX_SQL_LENGTH=4096, MAX_COLUMN=32, MAX_EXPR_DEPTH=32,
+MAX_VARIABLE_NUMBER=8.
 
 The only VFS refuses every file open/delete/path resolution. It supplies fixed
 randomness and time; drawing parsing does not use SQL randomness or dates.
 Extension loading is compiled out. No OS VFS is compiled. No temp file, WAL or
 sidecar is ever opened.
 
-One atomic lock serializes this private engine's initialization, use and
-shutdown. Before initialization for each open, SQLITE_CONFIG_MALLOC installs
-an allocator tied to that parse's meter. All SQLite allocations, model storage,
-input and allocation headers share its live memory ceiling. Reallocation counts
-both old and new allocations until the copy completes. SQLite is shut down
-before the meter goes out of scope. No process-global hard heap limit is used.
-No host callbacks run under the lock. Lock wait time, host allocation overhead,
-stack, and retained log bindings are outside the budget.
+One process-wide lock (a pthread mutex, or an SRW lock on Windows) serializes
+this private engine's initialization, use and shutdown. Before initialization
+for each open, SQLITE_CONFIG_MALLOC installs an allocator tied to that parse's
+meter. All SQLite allocations, model storage, input and allocation headers share
+its live memory ceiling. Reallocation counts both old and new allocations until
+the copy completes. SQLite is shut down before the meter goes out of scope. No
+process-global hard heap limit is used. No host callbacks run under the lock.
+Lock wait time, host allocation overhead, stack, and retained log bindings are
+outside the budget.
 
 The input copy has 32 zero padding bytes, following the
 [deserialize guidance](https://www.sqlite.org/c3ref/deserialize.html) for hostile

@@ -389,10 +389,10 @@ only those metadata fields when comparing buffer and writer output.
 
 ## Sources and validation
 
-Binding version: **1.0.1**. `Version()` reports the runtime renderer version and:
+Binding version: **1.0.2**. `Version()` reports the runtime renderer version and:
 
-- [snrender-lib v1.0.1](https://github.com/altessa-s/snrender-lib/tree/v1.0.1): `162d72179211173063c8c7af70b5c9b79b18ccf7`.
-- [snspd-lib v1.0.1](https://github.com/altessa-s/snspd-lib/tree/v1.0.1): `8f225093320433c2c5001226bd1f3db5cf236403`.
+- [snrender-lib v1.0.2](https://github.com/altessa-s/snrender-lib/tree/v1.0.2): `1240c177fa339c5e88634d633ece9314ff13c13a`.
+- [snspd-lib v1.0.2](https://github.com/altessa-s/snspd-lib/tree/v1.0.2): `a5dc869f569d5bc096853de3fa01d2b32ba3d9ad`.
 - [snnote-lib v1.0.1](https://github.com/altessa-s/snnote-lib/tree/v1.0.1): `cfeee847444059e19a2bbf4be0fdf66ce388f4a3`.
 
 `LibraryVersion` is generated from `internal/clib/VERSION` and checked by the

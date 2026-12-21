@@ -412,9 +412,12 @@ public-domain provenance. Upstream PDFKit code uses explicit `@finally` releases
 and catches exceptions inside each autorelease pool under plain `-fobjc-arc`. Run it on
 macOS with the Cairo stack and a fetched PDFium SDK installed. It reads immutable
 Git objects, so no tag checkout or temporary worktree is necessary. The revisions
-themselves are fixed in the script: to move to a new release, first edit `PINS`
-(full commits) and `VERSIONS` (tags) in `scripts/vendor.py` and the binding version
-in `cgo.go`; the `--snnote`, `--snrender` and `--snspd` paths only supply the Git objects.
+come from `internal/clib/VERSION`, so a plain run rebuilds what is vendored;
+`--ref snrender=v1.0.3` (repeatable) moves a library to a tag of its checkout,
+which the new `VERSION` records. The `--snnote`, `--snrender` and `--snspd` paths
+only supply the Git objects. `.github/workflows/revendor.yml` does this daily for
+every library with a release tag newer than `VERSION`, runs the tests and pushes
+the result to develop.
 
 ```sh
 python3 scripts/vendor.py --snnote ../snnote-lib --snrender ../snrender-lib --snspd ../snspd-lib --pdfium "$HOME/pdfium"

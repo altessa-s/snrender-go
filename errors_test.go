@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -204,14 +206,41 @@ func TestCancellationPrecedesClosingRefusal(t *testing.T) {
 	}
 }
 
-// TestVersionAndProgress pins the binding, library and commit versions the package reports and
-// that progress runs once per page.
+// vendoredVersions answers the tag and commit of each library internal/clib/VERSION records, keyed
+// by repository name.
+func vendoredVersions(t *testing.T) map[string][2]string {
+	t.Helper()
+
+	data, err := os.ReadFile("internal/clib/VERSION")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	versions := map[string][2]string{}
+
+	for line := range strings.Lines(string(data)) {
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			t.Fatalf("VERSION line %q", line)
+		}
+
+		versions[fields[0]] = [2]string{fields[1], fields[2]}
+	}
+
+	return versions
+}
+
+// TestVersionAndProgress checks the binding, library and commit versions the package reports
+// against internal/clib/VERSION and that progress runs once per page.
 func TestVersionAndProgress(t *testing.T) {
 	v := snrender.Version()
-	if v.Binding != "1.0.2" || v.Library != "1.0.2" || v.RendererCommit != "1240c177fa339c5e88634d633ece9314ff13c13a" ||
-		v.ReaderCommit != "cfeee847444059e19a2bbf4be0fdf66ce388f4a3" || v.DrawingReaderCommit != "a5dc869f569d5bc096853de3fa01d2b32ba3d9ad" ||
-		snrender.LibraryVersion != "v1.0.2" {
-		t.Fatalf("version %+v", v)
+	vendored := vendoredVersions(t)
+	renderer := vendored["snrender-lib"]
+
+	if v.Binding != "1.0.2" || v.Library != strings.TrimPrefix(renderer[0], "v") || v.RendererCommit != renderer[1] ||
+		v.ReaderCommit != vendored["snnote-lib"][1] || v.DrawingReaderCommit != vendored["snspd-lib"][1] ||
+		snrender.LibraryVersion != renderer[0] {
+		t.Fatalf("version %+v, vendored %v", v, vendored)
 	}
 
 	n := open(t, fixture)

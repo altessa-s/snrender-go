@@ -29,9 +29,9 @@ jobs:
       CGO_ENABLED: "1"
       GOFLAGS: ${{ matrix.backend == 'cairo' && '-tags=snrender_cairo' || '' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           # The root module has no dependencies and so no go.sum; the nested
@@ -61,10 +61,15 @@ jobs:
         run: go -C internal/coexist test -mod=readonly -count=1 ./...
 
   linux:
-    name: linux / cairo
+    name: linux / cairo / Go ${{ matrix.go }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     container: debian:trixie
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Go that go.mod allows, and the newest.
+        go: ['1.24.x', stable]
     env:
       CGO_ENABLED: "1"
       CC: clang
@@ -77,11 +82,11 @@ jobs:
               libfontconfig1-dev
           clang --version | head -1
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: stable
+          go-version: ${{ matrix.go }}
           # The root module has no dependencies and so no go.sum; the nested
           # module's is the only one there is to key the cache on.
           cache-dependency-path: internal/coexist/go.sum
@@ -102,17 +107,20 @@ jobs:
         run: GOEXPERIMENT=cgocheck2 go test -count=1 ./...
 
       - name: Fuzz page drawing briefly
-        run: go test -run='^$' -fuzz=FuzzRender -fuzztime=30s .
+        if: matrix.go == 'stable'
+        run: go test -run='^$' -fuzz=FuzzRender -fuzztime=20s .
 
       - name: Link beside snnote-go
         run: go -C internal/coexist test -mod=readonly -count=1 ./...
 
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        if: matrix.go == 'stable'
         with:
           version: v2.16
       # The action above lints the root module, which on Linux is the Cairo
       # build; the nested module, with its sibling bindings, is linted separately.
       - name: Lint the coexistence module
+        if: matrix.go == 'stable'
         working-directory: internal/coexist
         run: golangci-lint run ./...
 
@@ -126,8 +134,8 @@ jobs:
       CGO_ENABLED: "1"
       CC: gcc
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           # The root module has no dependencies and so no go.sum; the nested

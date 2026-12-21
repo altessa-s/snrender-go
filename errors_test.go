@@ -318,3 +318,85 @@ func TestWideParseStatus(t *testing.T) {
 		}
 	}
 }
+
+// TestNilErrorReceivers pins that a nil *Error, *ParseError or *DrawingParseError spells a
+// placeholder instead of panicking and matches no sentinel.
+func TestNilErrorReceivers(t *testing.T) {
+	var (
+		renderErr  *snrender.Error
+		parseErr   *snrender.ParseError
+		drawingErr *snrender.DrawingParseError
+	)
+
+	for _, tc := range []struct {
+		err  interface{ Is(error) bool }
+		text string
+		want string
+	}{
+		{renderErr, renderErr.Error(), "snrender: <nil>"},
+		{parseErr, parseErr.Error(), "snrender: parse: <nil>"},
+		{drawingErr, drawingErr.Error(), "snrender: drawing parse: <nil>"},
+	} {
+		if tc.text != tc.want {
+			t.Errorf("Error() = %q, want %q", tc.text, tc.want)
+		}
+
+		for _, sentinel := range []error{snrender.ErrInvalidArgument, snrender.ErrClosed, snrender.ErrMalformed} {
+			if tc.err.Is(sentinel) {
+				t.Errorf("nil %T matched %v", tc.err, sentinel)
+			}
+		}
+	}
+
+	if renderErr.Unwrap() != nil {
+		t.Error("a nil *Error unwraps to a cause")
+	}
+}
+
+// TestErrorTextNamesTheStatusOnce pins that a message equal to the status phrase is not
+// printed a second time, while a different message still follows the status.
+func TestErrorTextNamesTheStatusOnce(t *testing.T) {
+	status := snrender.StatusBackend.String()
+
+	if got, want := (&snrender.Error{Status: snrender.StatusBackend, Message: status}).Error(), "snrender: "+status; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+
+	if got, want := (&snrender.Error{Status: snrender.StatusBackend, Message: "draw"}).Error(), "snrender: "+status+": draw"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+
+	parse := snrender.ParseMalformed.String()
+	if got, want := (&snrender.ParseError{Status: snrender.ParseMalformed, Message: parse}).Error(), "snrender: parse: "+parse; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+// TestClosedMatchesInvalidArgument pins that a call on a closed notebook matches both ErrClosed
+// and ErrInvalidArgument, while another invalid-argument failure does not match ErrClosed.
+func TestClosedMatchesInvalidArgument(t *testing.T) {
+	n := open(t, fixture)
+	ctx := context.Background()
+
+	if _, err := n.PNG(ctx, -1, nil); !errors.Is(err, snrender.ErrInvalidArgument) || errors.Is(err, snrender.ErrClosed) {
+		t.Fatalf("bad page: %v", err)
+	}
+
+	if err := n.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := n.PNG(ctx, 0, nil)
+	if !errors.Is(err, snrender.ErrClosed) || !errors.Is(err, snrender.ErrInvalidArgument) {
+		t.Fatalf("closed notebook: %v", err)
+	}
+
+	var rendered *snrender.Error
+	if !errors.As(err, &rendered) || rendered.Status != snrender.StatusInvalidArgument {
+		t.Fatalf("closed notebook: %#v", err)
+	}
+
+	if errors.Is(err, snrender.ErrLimit) {
+		t.Fatalf("closed notebook matches ErrLimit: %v", err)
+	}
+}

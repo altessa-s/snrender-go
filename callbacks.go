@@ -176,3 +176,77 @@ func (c *call) resultError(status C.snr_status, e *C.snr_error) error {
 	}
 	return nil
 }
+
+// callbackRunner reuses one goroutine for a call's cancellation, progress and output callbacks.
+// Waiting for each answer keeps caller code synchronous without allowing it
+// to unwind a C frame. An abnormal answer ends the worker as well.
+type callbackRunner struct {
+	// jobs carries each callback to the runner's goroutine; closing it ends
+	// the goroutine.
+	jobs chan func()
+	// answers carries back how each callback ended.
+	answers chan callbackResult
+	// stopped is closed once the runner's goroutine has finished.
+	stopped chan struct{}
+}
+
+// callbackResult is how one callback ended: whether it returned, whether it panicked, and the
+// value it panicked with.
+type callbackResult struct {
+	// returned is true when the callback returned normally.
+	returned bool
+	// panicked is true when it panicked, even with a nil value under
+	// GODEBUG=panicnil=1. Neither flag set means runtime.Goexit.
+	panicked bool
+	// panicValue is what it panicked with.
+	panicValue any
+}
+
+// run runs fn on the runner's goroutine, starting it on first use, and returns how fn ended.
+func (r *callbackRunner) run(fn func()) callbackResult {
+	if r.jobs == nil {
+		r.jobs = make(chan func())
+		r.answers = make(chan callbackResult)
+
+		r.stopped = make(chan struct{})
+		go func() {
+			defer close(r.stopped)
+
+			var failure callbackResult
+
+			finished := false
+			defer func() {
+				if !finished {
+					r.answers <- failure
+				}
+			}()
+
+			func() {
+				defer func() { failure.panicValue = recover() }()
+
+				for fn := range r.jobs {
+					fn()
+					fn = nil //nolint:ineffassign // Release borrowed captures before answering.
+
+					r.answers <- callbackResult{returned: true}
+				}
+
+				finished = true
+			}()
+			// Recovery resumes here even for panic(nil). Goexit skips this line.
+			failure.panicked = !finished
+		}()
+	}
+
+	r.jobs <- fn
+
+	return <-r.answers
+}
+
+// stop ends the runner's goroutine and waits for it to finish.
+func (r *callbackRunner) stop() {
+	if r.jobs != nil {
+		close(r.jobs)
+		<-r.stopped
+	}
+}

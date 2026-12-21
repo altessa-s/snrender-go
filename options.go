@@ -113,19 +113,30 @@ func (o *Options) request() (C.snr_options, error) {
 	if l.MaximumDocumentWork != 0 {
 		c.limits.maximum_document_work = C.uint64_t(l.MaximumDocumentWork)
 	}
-	if math.IsNaN(l.MinimumScale) || math.IsInf(l.MinimumScale, 0) || l.MinimumScale < 0 {
-		return c, invalid("Limits.MinimumScale must be finite and nonnegative")
+
+	if err := scaleLimit(l.MinimumScale, &c.limits.minimum_scale, "Limits.MinimumScale"); err != nil {
+		return c, err
 	}
-	if l.MinimumScale != 0 {
-		c.limits.minimum_scale = C.double(l.MinimumScale)
+
+	if err := scaleLimit(l.MaximumScale, &c.limits.maximum_scale, "Limits.MaximumScale"); err != nil {
+		return c, err
 	}
-	if math.IsNaN(l.MaximumScale) || math.IsInf(l.MaximumScale, 0) || l.MaximumScale < 0 {
-		return c, invalid("Limits.MaximumScale must be finite and nonnegative")
-	}
-	if l.MaximumScale != 0 {
-		c.limits.maximum_scale = C.double(l.MaximumScale)
-	}
+
 	return c, nil
+}
+
+// scaleLimit stores a scale limit in target, keeping target's default when
+// value is 0, and refuses a NaN, infinite or negative value under name.
+func scaleLimit(value float64, target *C.double, name string) error {
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
+		return invalid(name + " must be finite and nonnegative")
+	}
+
+	if value != 0 {
+		*target = C.double(value)
+	}
+
+	return nil
 }
 
 // sizeLimit converts a limit to a C size, using fallback when value is 0 and refusing a negative

@@ -11,7 +11,6 @@ import "C"
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"io"
 	"runtime"
@@ -28,19 +27,33 @@ type DrawingParseError struct {
 	Message string
 }
 
-// Error returns the text of the error, with its message when there is one.
+// Error returns the text of the error, with its message when there is one
+// that does not just repeat the status phrase. A nil *DrawingParseError reads
+// "snrender: drawing parse: <nil>".
 func (e *DrawingParseError) Error() string {
-	if e.Message == "" {
-		return fmt.Sprintf("snrender: drawing parse: %s", e.Status)
+	if e == nil {
+		return "snrender: drawing parse: <nil>"
 	}
-	return fmt.Sprintf("snrender: drawing parse: %s: %s", e.Status, e.Message)
+
+	status := e.Status.String()
+	if e.Message == "" || e.Message == status {
+		return "snrender: drawing parse: " + status
+	}
+
+	return "snrender: drawing parse: " + status + ": " + e.Message
 }
 
 // Is matches drawing parse status or the existing reader and renderer sentinels.
+// A nil *DrawingParseError matches nothing.
 func (e *DrawingParseError) Is(target error) bool {
+	if e == nil {
+		return false
+	}
+
 	if t, ok := target.(*DrawingParseError); ok {
 		return t != nil && e.Status == t.Status
 	}
+
 	return (&ParseError{Status: e.Status}).Is(target)
 }
 
@@ -57,7 +70,7 @@ func drawingParseError(status C.spd_status, e *C.spd_error) error {
 
 // drawing renders the drawing in data as the given output kind, and returns the encoded bytes,
 // bitmap or raster. It writes to w instead of keeping the bytes when w is not nil.
-func drawing(ctx context.Context, data []byte, kind int, o *DrawingOptions, w io.Writer) (*renderResult, error) {
+func drawing(ctx context.Context, data []byte, kind outputKind, o *DrawingOptions, w io.Writer) (*renderResult, error) {
 	if ctx == nil {
 		return nil, invalid("nil context")
 	}
@@ -86,35 +99,24 @@ func drawing(ctx context.Context, data []byte, kind int, o *DrawingOptions, w io
 		return nil, drawingParseError(status, &pe)
 	}
 	defer C.spd_drawing_free(p)
-	var buffer C.snr_buffer
-	var bitmap C.snr_bitmap
-	defer C.snr_buffer_free(&buffer)
-	defer C.snr_bitmap_free(&bitmap)
+	var out cOutput
+	defer out.free()
+
 	var e C.snr_error
-	result := C.snrgo_drawing(p, C.int(kind), &request, C.uintptr_t(c.handle), C.bool(w != nil), &buffer, &bitmap, &e)
+
+	result := C.snrgo_drawing(p, kind.drawingCode(), &request, C.uintptr_t(c.handle), C.bool(w != nil), &out.buffer, &out.bitmap, &e)
 	if err := c.resultError(result, &e); err != nil {
 		return nil, err
 	}
-	r := &renderResult{}
-	if kind == 0 {
-		r.bitmap, err = copyBitmap(&bitmap)
-		if err != nil {
-			return nil, err
-		}
-	} else if w == nil {
-		r.bytes, err = copyBytes(unsafe.Pointer(buffer.bytes), uint64(buffer.size))
-		if err != nil {
-			return nil, err
-		}
-	}
-	return r, nil
+
+	return out.copyResult(kind, w != nil)
 }
 
 // DrawingBitmap parses .spd bytes and renders Go-owned premultiplied RGBA.
 // Parsing copies data and is synchronous; cancellation applies before parsing
 // and throughout rendering. No model from another Go module is accepted.
 func DrawingBitmap(ctx context.Context, data []byte, o *DrawingOptions) (*image.RGBA, error) {
-	r, err := drawing(ctx, data, 0, o, nil)
+	r, err := drawing(ctx, data, outputBitmap, o, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +125,7 @@ func DrawingBitmap(ctx context.Context, data []byte, o *DrawingOptions) (*image.
 
 // DrawingPNG parses .spd bytes and renders a PNG, using painted bounds by default.
 func DrawingPNG(ctx context.Context, data []byte, o *DrawingOptions) ([]byte, error) {
-	r, err := drawing(ctx, data, 1, o, nil)
+	r, err := drawing(ctx, data, outputPNG, o, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +135,7 @@ func DrawingPNG(ctx context.Context, data []byte, o *DrawingOptions) ([]byte, er
 // DrawingPDF parses .spd bytes and renders one raster PDF page. Physical size
 // uses page pixels * 72 / canvas PPI, clamped to at least 3 points per side.
 func DrawingPDF(ctx context.Context, data []byte, o *DrawingOptions) ([]byte, error) {
-	r, err := drawing(ctx, data, 2, o, nil)
+	r, err := drawing(ctx, data, outputPDF, o, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +144,7 @@ func DrawingPDF(ctx context.Context, data []byte, o *DrawingOptions) ([]byte, er
 
 // DrawingSVG parses .spd bytes and embeds a lossless PNG in a standalone SVG.
 func DrawingSVG(ctx context.Context, data []byte, o *DrawingOptions) ([]byte, error) {
-	r, err := drawing(ctx, data, 3, o, nil)
+	r, err := drawing(ctx, data, outputSVG, o, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +157,7 @@ func WriteDrawingPNG(ctx context.Context, w io.Writer, data []byte, o *DrawingOp
 	if w == nil {
 		return invalid("nil writer")
 	}
-	_, err := drawing(ctx, data, 1, o, w)
+	_, err := drawing(ctx, data, outputPNG, o, w)
 	return err
 }
 
@@ -165,7 +167,7 @@ func WriteDrawingPDF(ctx context.Context, w io.Writer, data []byte, o *DrawingOp
 	if w == nil {
 		return invalid("nil writer")
 	}
-	_, err := drawing(ctx, data, 2, o, w)
+	_, err := drawing(ctx, data, outputPDF, o, w)
 	return err
 }
 
@@ -175,6 +177,6 @@ func WriteDrawingSVG(ctx context.Context, w io.Writer, data []byte, o *DrawingOp
 	if w == nil {
 		return invalid("nil writer")
 	}
-	_, err := drawing(ctx, data, 3, o, w)
+	_, err := drawing(ctx, data, outputSVG, o, w)
 	return err
 }

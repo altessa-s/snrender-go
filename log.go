@@ -46,27 +46,32 @@ func (l LogLevel) String() string {
 // rendering and swapped by SetLogger, hence atomic; nil drops every line.
 var logHandler atomic.Pointer[func(LogLevel, string)]
 
-// logInstall installs the C sink once per process. The C library keeps every
-// sink it is ever given, so installing on every SetLogger would grow without
-// bound; the sink stays installed and the Go handler decides. If the first
-// installation fails to allocate, logging stays disabled for the process: the
-// C API reports no installation result and sync.Once does not retry.
+// logInstall installs the C sinks of the three embedded libraries once per
+// process. Each C library retains every distinct sink/context pair it is given for the life of the process;
+// one install is all that is needed, so the sink stays installed and the Go
+// handler decides whether a line is delivered. If the first installation
+// fails to allocate, logging stays disabled for the process: the C API
+// reports no installation result and sync.Once does not retry.
 var logInstall sync.Once
 
 // SetLogger receives diagnostics from all embedded libraries for the whole
 // process; nil goes back to silence, which is the default. It may be called
 // at any time, from any goroutine.
 //
-// Each handler runs on a separate goroutine, synchronously with the call that
-// produced the line. Concurrent calls may call it concurrently, so it must
-// synchronize shared state. A handler that panics or exits with runtime.Goexit
-// loses only that line; the call continues normally. The call waits for the
-// handler to return, so a handler must not wait for that call. A line already
-// in flight may still be delivered after SetLogger(nil) returns.
+// Each line is handed to the handler on a separate goroutine while the call
+// that produced it waits inside C, and the call goes on once the handler
+// returns. Concurrent calls may call the handler concurrently, so it must
+// synchronize shared state. A handler that panics or exits with
+// runtime.Goexit loses only that line; the call continues normally. The
+// call waits for the handler to return, so a handler must not wait for that
+// call. A line goes to the handler that was set when C produced it, so a
+// line already in flight may still be delivered after SetLogger, SetLogger(nil)
+// included, returns.
 //
-// Once a logger has been set, the C library formats its lines even while the
-// handler is nil; a line is a few dozen bytes, built only where something was
-// lost or unknown.
+// Once a logger has been set, the C sink stays installed even while the
+// handler is nil: the C library still formats its lines, a few dozen bytes
+// each, built only where something was lost or unknown, and the Go side
+// drops them.
 //
 // Nothing in a message is a secret: every value is a count, a block type or a
 // raw style number, never the page's writing, text or file names.

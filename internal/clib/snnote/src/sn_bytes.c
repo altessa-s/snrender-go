@@ -10,6 +10,7 @@ sn_bytes sn_take(sn_reader* reader, size_t count) {
     reader->bad = true;
     return (sn_bytes){0};
   }
+
   sn_work(count);
   sn_bytes bytes = {reader->data + reader->pos, count};
   reader->pos += count;
@@ -20,7 +21,9 @@ sn_bytes sn_take(sn_reader* reader, size_t count) {
  * marks the reader bad. */
 uint32_t sn_u32(sn_reader* reader) {
   sn_bytes bytes = sn_take(reader, 4);
+
   if (reader->bad) return 0;
+
   return (uint32_t)bytes.data[0] | (uint32_t)bytes.data[1] << 8 |
          (uint32_t)bytes.data[2] << 16 | (uint32_t)bytes.data[3] << 24;
 }
@@ -29,7 +32,9 @@ uint32_t sn_u32(sn_reader* reader) {
  * marks the reader bad. */
 uint16_t sn_u16(sn_reader* reader) {
   sn_bytes bytes = sn_take(reader, 2);
+
   if (reader->bad) return 0;
+
   return (uint16_t)((uint16_t)bytes.data[0] | (uint16_t)bytes.data[1] << 8);
 }
 
@@ -47,11 +52,13 @@ float sn_f32(sn_reader* reader) {
  * multiplies by stride. */
 size_t sn_count(sn_reader* reader, size_t stride) {
   size_t count = sn_u32(reader);
+
   if (reader->bad ||
       (stride && count > (reader->size - reader->pos) / stride)) {
     reader->bad = true;
     return 0;
   }
+
   return count;
 }
 
@@ -62,10 +69,14 @@ bool sn_block(sn_bytes file, int64_t address, sn_bytes* out) {
     *out = (sn_bytes){0};
     return true;
   }
+
   if (address < 0 || (uint64_t)address > file.size) return false;
+
   sn_reader reader = {file.data, file.size, (size_t)address, false};
   size_t count = sn_u32(&reader);
+
   if (reader.bad || count > reader.size - reader.pos) return false;
+
   *out = (sn_bytes){reader.data + reader.pos, count};
   return true;
 }
@@ -77,6 +88,7 @@ sn_status sn_block_status(sn_bytes file, int64_t address) {
   if (address < 0) return SN_ERR_MALFORMED;
   if ((uint64_t)address > file.size || file.size - (size_t)address < 4)
     return SN_ERR_UNEXPECTED_EOF;
+
   sn_reader reader = {file.data, file.size, (size_t)address, false};
   size_t length = sn_u32(&reader);
   return length > reader.size - reader.pos ? SN_ERR_MALFORMED : SN_OK;

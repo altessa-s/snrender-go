@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"context"
 	"runtime"
@@ -33,9 +34,12 @@ type TextOptions struct {
 // DefaultTextOptions reads independent defaults from the linked C library.
 func DefaultTextOptions() TextOptions {
 	c := C.snr_pdf_text_options_default()
-	return TextOptions{Limits: goLimits(c.limits), MaximumSourceBytes: int(c.maximum_source_bytes), MaximumRectangles: int(c.maximum_rectangles), MaximumCharacters: int(c.maximum_characters)}
+	return TextOptions{Limits: goLimits(c.limits), MaximumSourceBytes: int(c.maximum_source_bytes), MaximumRectangles: int(c.maximum_rectangles),
+		MaximumCharacters: int(c.maximum_characters)}
 }
 
+// request converts the text options to their C layout, refusing values that are negative or do not
+// fit.
 func (o *TextOptions) request() (C.snr_pdf_text_options, error) {
 	c := C.snr_pdf_text_options_default()
 	if o == nil {
@@ -98,7 +102,8 @@ func PageText(ctx context.Context, pdf []byte, page int, rects []Rect, o *TextOp
 	var buffer C.snr_buffer
 	defer C.snr_buffer_free(&buffer)
 	var e C.snr_error
-	status := C.snrgo_page_text((*C.uint8_t)(unsafe.Pointer(&pdf[0])), C.size_t(len(pdf)), C.size_t(page), (*C.sn_rect)(unsafe.Pointer(unsafe.SliceData(cr))), C.size_t(len(cr)), &request, C.uintptr_t(c.handle), &buffer, &e)
+	status := C.snrgo_page_text((*C.uint8_t)(unsafe.Pointer(&pdf[0])), C.size_t(len(pdf)), C.size_t(page),
+		(*C.sn_rect)(unsafe.Pointer(unsafe.SliceData(cr))), C.size_t(len(cr)), &request, C.uintptr_t(c.handle), &buffer, &e)
 	runtime.KeepAlive(pdf)
 	runtime.KeepAlive(cr)
 	if err := c.resultError(status, &e); err != nil {

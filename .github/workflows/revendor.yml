@@ -1,0 +1,154 @@
+# Copyright 2026 ALTESSA SOLUTIONS INC.
+# Use of this source code is governed by an MIT-style license that can be
+# found in the LICENSE file.
+
+name: Re-vendor
+
+# Once a day, and on demand, compare each library internal/clib/VERSION
+# records with the newest release tag (vX.Y.Z) of its repository. Every
+# library with a newer release is moved to it with scripts/vendor.py --ref,
+# vetted and tested here, and pushed to develop as github-actions[bot]. A
+# push made with GITHUB_TOKEN starts no workflow, so CI is then started on
+# develop by hand. A library already at or past its newest release stays.
+on:
+  schedule:
+    - cron: '47 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  revendor:
+    name: Re-vendor the C libraries
+    # vendor.py compiles the Apple backend to check its symbols, which needs
+    # macOS.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          path: module
+
+      - name: Compare with the newest releases
+        id: release
+        run: |
+          set -o pipefail
+          refs=()
+          summary=()
+
+          for library in snspd-lib snnote-lib snrender-lib; do
+            latest=$(git ls-remote --tags --refs "https://github.com/altessa-s/$library.git" 'v*' \
+              | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            vendored=$(awk -v l="$library" '$1 == l { print $2 }' module/internal/clib/VERSION)
+            echo "$library: vendored $vendored, newest release ${latest:-none}"
+
+            if [[ -z $latest ]]; then
+              echo "::error::$library has no release tag"
+              exit 1
+            fi
+
+            echo "${library%-lib}=$latest" >> "$GITHUB_OUTPUT"
+
+            if [[ $latest != "$vendored" ]] &&
+              [[ $(printf '%s\n%s\n' "$vendored" "$latest" | sort -V | tail -1) == "$latest" ]]; then
+              refs+=("--ref ${library%-lib}=$latest")
+              summary+=("$library $latest")
+            fi
+          done
+
+          if [[ ${#refs[@]} -gt 0 ]]; then
+            echo "refs=${refs[*]}" >> "$GITHUB_OUTPUT"
+            (IFS=,; echo "summary=${summary[*]}" | sed 's/,/, /g') >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.refs
+        with:
+          repository: altessa-s/snspd-lib
+          ref: ${{ steps.release.outputs.snspd }}
+          path: libraries/snspd-lib
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.refs
+        with:
+          repository: altessa-s/snnote-lib
+          ref: ${{ steps.release.outputs.snnote }}
+          path: libraries/snnote-lib
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.refs
+        with:
+          repository: altessa-s/snrender-lib
+          ref: ${{ steps.release.outputs.snrender }}
+          path: libraries/snrender-lib
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.release.outputs.refs
+        with:
+          go-version: stable
+          cache: false
+
+      # vendor.py compiles the Cairo backend too: its headers come from
+      # Homebrew and PDFium's from the SDK snrender-lib pins.
+      - name: Install Cairo and PDFium
+        if: steps.release.outputs.refs
+        run: |
+          brew install cairo freetype gdk-pixbuf pkgconf
+          arch=arm64
+
+          if [ "$(uname -m)" = x86_64 ]; then
+            arch=x64
+          fi
+
+          python3 libraries/snrender-lib/scripts/fetch-pdfium.py --platform "mac-$arch" --output "$RUNNER_TEMP/pdfium"
+
+      - name: Vendor
+        if: steps.release.outputs.refs
+        working-directory: module
+        env:
+          REFS: ${{ steps.release.outputs.refs }}
+        run: |
+          # REFS holds whole "--ref LIB=TAG" pairs and is split on purpose.
+          # shellcheck disable=SC2086
+          python3 scripts/vendor.py --snspd ../libraries/snspd-lib --snnote ../libraries/snnote-lib \
+            --snrender ../libraries/snrender-lib --pdfium "$RUNNER_TEMP/pdfium" $REFS
+
+      - name: Vet and test
+        if: steps.release.outputs.refs
+        working-directory: module
+        run: |
+          go vet ./...
+          go test -short -count=1 ./...
+
+      - name: Push to develop and start CI
+        if: steps.release.outputs.refs
+        working-directory: module
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ steps.release.outputs.summary }}
+        run: |
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "build: vendor $SUMMARY"
+          git push origin HEAD:develop
+          gh workflow run ci.yml --ref develop

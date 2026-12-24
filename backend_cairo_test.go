@@ -6,4 +6,5 @@
 
 package snrender_test
 
+// testTags is the list of build tags the module-path test passes along, which is snrender_cairo for the Cairo backend.
 const testTags = "snrender_cairo"

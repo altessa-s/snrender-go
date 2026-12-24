@@ -216,7 +216,7 @@ output on error. EPUB reflow, OCR and signature validation are not provided.
 PDFium is process-wide. Upstream serializes this package's Cairo previews internally;
 no lock installation is needed when it is the only PDFium user. When sharing
 libpdfium with rmrender-go or any other user, call `SetPDFiumLock(mu *sync.Mutex)`
-once before the first preview and guard **every external PDFium operation** with
+once before the first preview and guard every external PDFium operation with
 that same mutex, including initialization and cleanup. For rmrender-go this means
 wrapping calls that can use PDFium; its private C mutex does not synchronize with
 snrender-lib's private mutex. Keep PDFium initialized while either binding can
@@ -291,7 +291,7 @@ fmt.Println(img.Bounds())
 Nil options and `DrawingOptions{}` use `DrawingPaintedBounds`: selected stored
 tiles, including transparent/damaged tiles, moved to the top-left; an empty union
 produces 1×1. `DrawingCanvas` clips to canvas dimensions centred on the saved
-viewport. **Centre anchoring is an inference from one real export.** Tile offsets
+viewport. Centre anchoring is inferred from a single export. Tile offsets
 and size use saved viewport scale; canvas size stays fixed. Layers composite in
 file order on white. `HideReferenceLayer` omits layer id 9999; unknown visibility
 flags are not guessed. `Background` accepts a straight sRGB `Color`; alpha zero
@@ -309,7 +309,7 @@ reference tiles). `MaximumDecodedBytes` defaults to 256 MiB for cumulative RGBA
 tiles plus source/output buffers; opaque codec scratch is excluded. All selected
 tiles are checked, including those outside the canvas. Accepted tiles are 128×128
 8-bit gray/alpha PNGs, noninterlaced or Adam7, with only IHDR, consecutive IDAT,
-and IEND chunks. No new image decoder is installed.
+and IEND chunks.
 
 `Parse` independently controls the private SQLite reader. `Strict` rejects unknown
 format versions; `RequirePNG128` checks signatures/IHDR before rendering.
@@ -389,15 +389,14 @@ only those metadata fields when comparing buffer and writer output.
 
 ## Sources and validation
 
-Binding version: **1.0.2**. `Version()` reports the runtime renderer version and:
+Binding version: 1.0.3. `Version()` reports the runtime renderer version and:
 
-- [snrender-lib v1.0.2](https://github.com/altessa-s/snrender-lib/tree/v1.0.2): `1240c177fa339c5e88634d633ece9314ff13c13a`.
-- [snspd-lib v1.0.2](https://github.com/altessa-s/snspd-lib/tree/v1.0.2): `a5dc869f569d5bc096853de3fa01d2b32ba3d9ad`.
-- [snnote-lib v1.0.1](https://github.com/altessa-s/snnote-lib/tree/v1.0.1): `cfeee847444059e19a2bbf4be0fdf66ce388f4a3`.
+- [snrender-lib v1.0.3](https://github.com/altessa-s/snrender-lib/tree/v1.0.3): `e24c7bcae28aaa22bcda7da24eda3aac824a9e0f`.
+- [snspd-lib v1.0.3](https://github.com/altessa-s/snspd-lib/tree/v1.0.3): `204a44d6eede74d661b66c43aa9ce7868192509a`.
+- [snnote-lib v1.0.2](https://github.com/altessa-s/snnote-lib/tree/v1.0.2): `41e00afc625f702c46415e8212018b2e85ae67a9`.
 
 `LibraryVersion` is generated from `internal/clib/VERSION` and checked by the
-vendored digest test. The existing
-`Version()` function also reports `DrawingReaderCommit`.
+vendored digest test. `Version()` also reports `DrawingReaderCommit`.
 `internal/clib/VERSION` records these identities. `scripts/vendor.py` reads pinned
 Git objects, copies production sources and licenses, removes allocation-test hooks,
 regenerates one root translation unit per source, and writes a digest header and
@@ -413,9 +412,12 @@ public-domain provenance. Upstream PDFKit code uses explicit `@finally` releases
 and catches exceptions inside each autorelease pool under plain `-fobjc-arc`. Run it on
 macOS with the Cairo stack and a fetched PDFium SDK installed. It reads immutable
 Git objects, so no tag checkout or temporary worktree is necessary. The revisions
-themselves are fixed in the script: to move to a new release, first edit `PINS`
-(full commits) and `VERSIONS` (tags) in `scripts/vendor.py` and the binding version
-in `cgo.go`; the `--snnote`, `--snrender` and `--snspd` paths only supply the Git objects.
+come from `internal/clib/VERSION`, so a plain run rebuilds what is vendored;
+`--ref snrender=v1.0.3` (repeatable) moves a library to a tag of its checkout,
+which the new `VERSION` records. The `--snnote`, `--snrender` and `--snspd` paths
+only supply the Git objects. `.github/workflows/revendor.yml` does this daily for
+every library with a release tag newer than `VERSION`, runs the tests and pushes
+the result to develop.
 
 ```sh
 python3 scripts/vendor.py --snnote ../snnote-lib --snrender ../snrender-lib --snspd ../snspd-lib --pdfium "$HOME/pdfium"

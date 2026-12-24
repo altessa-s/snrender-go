@@ -6,4 +6,6 @@
 
 package snrender_test
 
+// testTags is the list of build tags the module-path test passes along, which is empty for the
+// default backend.
 const testTags = ""

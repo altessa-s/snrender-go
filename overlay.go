@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"context"
 	"image"
@@ -36,15 +37,16 @@ func (n *Notebook) HasAnnotations(page int) (bool, error) {
 	return bool(found), nil
 }
 
-func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind int, o *OverlayOptions, w io.Writer) (*renderResult, error) {
-	if ctx == nil {
-		return nil, invalid("nil context")
-	}
-	p, err := n.acquire()
+// overlay draws the notebook's annotations over pages of pdf as the given output kind. It writes
+// to w instead of keeping the bytes when w is not nil.
+func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count int, kind outputKind, o *OverlayOptions, w io.Writer) (*renderResult, error) {
+	p, err := n.start(ctx)
 	if err != nil {
 		return nil, err
 	}
+
 	defer n.release()
+
 	if len(pdf) == 0 {
 		return nil, invalid("empty source PDF")
 	}
@@ -52,46 +54,44 @@ func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind in
 	if page < 0 {
 		return nil, invalid("page or first out of range")
 	}
-	if kind == 2 && count != AllPages && count <= 0 {
+
+	if kind == outputPDFRange && count != AllPages && count <= 0 {
 		return nil, invalidPage(page, "count out of range")
 	}
+
 	request, err := o.request()
 	if err != nil {
 		return nil, err
 	}
+
 	var progress func(int, int)
 	if o != nil {
 		progress = o.Render.Progress
 	}
+
 	c := newCall(ctx, w, progress)
 	defer c.finish()
-	var buffer C.snr_buffer
-	var bitmap C.snr_bitmap
+
+	var out cOutput
+	// This defer runs before finish can propagate a callback panic or Goexit.
+	defer out.free()
+
 	var report C.snr_overlay_result
-	defer C.snr_buffer_free(&buffer)
-	defer C.snr_bitmap_free(&bitmap)
 	if o != nil && o.Result != nil {
 		defer func() { *o.Result = goOverlayResult(report) }()
 	}
+
 	var e C.snr_error
-	status := C.snrgo_overlay(p, (*C.uint8_t)(unsafe.Pointer(&pdf[0])), C.size_t(len(pdf)), C.size_t(page), C.size_t(count), C.int(kind), &request, C.uintptr_t(c.handle), C.bool(w != nil), &buffer, &bitmap, &report, &e)
+
+	status := C.snrgo_overlay(p, (*C.uint8_t)(unsafe.Pointer(&pdf[0])), C.size_t(len(pdf)), C.size_t(page), C.size_t(count), kind.overlayCode(), &request,
+		C.uintptr_t(c.handle), C.bool(w != nil), &out.buffer, &out.bitmap, &report, &e)
 	runtime.KeepAlive(pdf)
+
 	if err := c.resultError(status, &e); err != nil {
 		return nil, err
 	}
-	r := &renderResult{}
-	if kind == 0 {
-		r.bitmap, err = copyBitmap(&bitmap)
-		if err != nil {
-			return nil, err
-		}
-	} else if w == nil {
-		r.bytes, err = copyBytes(unsafe.Pointer(buffer.bytes), uint64(buffer.size))
-		if err != nil {
-			return nil, err
-		}
-	}
-	return r, nil
+
+	return out.copyResult(kind, w != nil)
 }
 
 // OverlayBitmap draws the source PDF and mark as Go-owned premultiplied RGBA.
@@ -99,7 +99,7 @@ func (n *Notebook) overlay(ctx context.Context, pdf []byte, page, count, kind in
 // * Render.Scale). Keep pdf immutable until return, including in callbacks.
 // Cairo previews use PDFium; see SetPDFiumLock when sharing it with other code.
 func (n *Notebook) OverlayBitmap(ctx context.Context, pdf []byte, page int, o *OverlayOptions) (*image.RGBA, error) {
-	r, err := n.overlay(ctx, pdf, page, 1, 0, o, nil)
+	r, err := n.overlay(ctx, pdf, page, 1, outputBitmap, o, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func (n *Notebook) OverlayBitmap(ctx context.Context, pdf []byte, page int, o *O
 
 // OverlayPNG encodes OverlayBitmap as PNG. Keep pdf immutable until return.
 func (n *Notebook) OverlayPNG(ctx context.Context, pdf []byte, page int, o *OverlayOptions) ([]byte, error) {
-	r, err := n.overlay(ctx, pdf, page, 1, 1, o, nil)
+	r, err := n.overlay(ctx, pdf, page, 1, outputPNG, o, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (n *Notebook) WriteOverlayPNG(ctx context.Context, w io.Writer, pdf []byte,
 	if w == nil {
 		return invalid("nil writer")
 	}
-	_, err := n.overlay(ctx, pdf, page, 1, 1, o, w)
+	_, err := n.overlay(ctx, pdf, page, 1, outputPNG, o, w)
 	return err
 }
 
@@ -131,7 +131,7 @@ func (n *Notebook) WriteOverlayPNG(ctx context.Context, w io.Writer, pdf []byte,
 // document exports append an incremental update; ranges rewrite selected pages.
 // It does not use PDFium. Keep pdf immutable until return.
 func (n *Notebook) OverlayPDF(ctx context.Context, pdf []byte, first, count int, o *OverlayOptions) ([]byte, error) {
-	r, err := n.overlay(ctx, pdf, first, count, 2, o, nil)
+	r, err := n.overlay(ctx, pdf, first, count, outputPDFRange, o, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +145,6 @@ func (n *Notebook) WriteOverlayPDF(ctx context.Context, w io.Writer, pdf []byte,
 	if w == nil {
 		return invalid("nil writer")
 	}
-	_, err := n.overlay(ctx, pdf, first, count, 2, o, w)
+	_, err := n.overlay(ctx, pdf, first, count, outputPDFRange, o, w)
 	return err
 }

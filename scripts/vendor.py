@@ -7,6 +7,13 @@
 Run on macOS with the Cairo pkg-config dependencies installed. Staging and
 compiler outputs remain below build/, so failed generation leaves sources alone.
 Git is only used to read immutable objects; checkout modifications are irrelevant.
+
+The commit and tag of each library are read from internal/clib/VERSION, so a
+plain run rebuilds what is vendored. --ref LIB=TAG moves one library to a tag
+of its checkout, which the new VERSION then records:
+
+    python3 scripts/vendor.py --snspd ../snspd-lib --snnote ../snnote-lib \
+        --snrender ../snrender-lib --pdfium SDK --ref snrender=v1.0.3
 """
 import argparse
 import concurrent.futures
@@ -18,10 +25,8 @@ import shutil
 import subprocess
 import tempfile
 
-PINS = {'snspd': 'a5dc869f569d5bc096853de3fa01d2b32ba3d9ad',
-        'snnote': 'cfeee847444059e19a2bbf4be0fdf66ce388f4a3',
-        'snrender': '1240c177fa339c5e88634d633ece9314ff13c13a'}
-VERSIONS = {'snspd': 'v1.0.2', 'snnote': 'v1.0.1', 'snrender': 'v1.0.2'}
+# The vendored libraries, in the order internal/clib/VERSION lists them.
+LIBRARIES = ('snspd', 'snnote', 'snrender')
 # Match snspd-lib CMakeLists.txt. SQLite is static inside spd_parser.c.
 SQLITE = '''OS_OTHER=1 THREADSAFE=0 DEFAULT_MEMSTATUS=0 ZERO_MALLOC=1
 OMIT_LOAD_EXTENSION=1 DQS=0 OMIT_WAL=1 OMIT_SHARED_CACHE=1 OMIT_UTF16=1
@@ -38,10 +43,40 @@ HEADER = ('// Copyright 2026 ALTESSA SOLUTIONS INC.\n'
 
 
 def run(args):
+    """Run a command and answer its output, failing on a non-zero exit."""
     return subprocess.check_output(args, stderr=subprocess.STDOUT).decode()
 
 
+def vendored(root):
+    """Answer the (tag, commit) of each library recorded in internal/clib/VERSION."""
+    pins = {}
+
+    for line in (root / 'internal/clib/VERSION').read_text().splitlines():
+        repository, tag, commit = line.split()
+        pins[repository.removesuffix('-lib')] = (tag, commit)
+
+    if set(pins) != set(LIBRARIES):
+        raise ValueError('internal/clib/VERSION names ' + repr(sorted(pins)))
+    return pins
+
+
+def moved(pins, refs, args):
+    """Apply each --ref LIB=TAG to pins, resolving the tag in that library's checkout."""
+    pins = dict(pins)
+
+    for ref in refs:
+        lib, sep, tag = ref.partition('=')
+        if not sep or lib not in pins or not tag:
+            raise ValueError('--ref wants LIB=TAG with LIB one of ' + ', '.join(LIBRARIES))
+        source = getattr(args, lib).resolve()
+        commit = run(['git', '-C', str(source), 'rev-parse', '--verify', tag + '^{commit}']).strip()
+        pins[lib] = (tag, commit)
+
+    return pins
+
+
 def production(text):
+    """Drop the SNR_TESTING blocks from a snrender-lib source."""
     # These two conditional blocks are the upstream allocation-failure hooks.
     lines, keep, stack = [], True, []
     for line in text.splitlines(keepends=True):
@@ -61,20 +96,24 @@ def production(text):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    for lib in PINS:
+    """Vendor the pinned libraries and regenerate the wrappers, symbols and digest."""
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for lib in LIBRARIES:
         p.add_argument('--' + lib, required=True, type=Path)
+    p.add_argument('--ref', action='append', default=[], metavar='LIB=TAG',
+                   help='vendor LIB at TAG of its checkout instead of the commit VERSION records')
     p.add_argument('--cc', default=os.environ.get('CC', 'cc'))
     p.add_argument('--pdfium', required=True, type=Path,
                    help='PDFium SDK fetched by snrender/scripts/fetch-pdfium.py')
     args = p.parse_args()
     root = Path(__file__).resolve().parent.parent
+    pins = moved(vendored(root), args.ref, args)
     (root / 'build').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root / 'build', prefix='vendor-') as tmp:
         stage = Path(tmp)
         clib = stage / 'internal/clib'
         wrappers = []
-        for lib, pin in PINS.items():
+        for lib, (_, pin) in pins.items():
             source = getattr(args, lib).resolve()
             files = run(['git', '-C', str(source), 'ls-tree', '-r', '--name-only', pin]).splitlines()
             for name in files:
@@ -105,7 +144,7 @@ def main():
                     text += '\n#include "clib_digest.h"\n#include "internal/clib/' + lib + '/' + name + '"\n'
                     (stage / wrapper).write_text(text)
                     wrappers.append((wrapper, constraint))
-        (clib / 'VERSION').write_text(''.join(f'{lib}-lib {VERSIONS[lib]} {pin}\n' for lib, pin in PINS.items()))
+        (clib / 'VERSION').write_text(''.join(f'{lib}-lib {tag} {pin}\n' for lib, (tag, pin) in pins.items()))
         renderer_version = next(line.split()[1] for line in (clib / 'VERSION').read_text().splitlines()
                                 if line.startswith('snrender-lib '))
         (stage / 'clib_version.go').write_text(HEADER + '\npackage snrender\n\n'
@@ -115,9 +154,9 @@ def main():
         for f in sorted(clib.rglob('*')):
             if f.is_file():
                 digest.update(f'{hashlib.sha256(f.read_bytes()).hexdigest()} {f.relative_to(clib)}\n'.encode())
-        (stage / 'clib_digest.h').write_text(HEADER + '#define SNRGO_DIGEST "' + digest.hexdigest() + '"\n' + ''.join(f'#define SNRGO_{lib.upper()}_COMMIT "{pin}"\n' for lib, pin in PINS.items()))
+        (stage / 'clib_digest.h').write_text(HEADER + '#define SNRGO_DIGEST "' + digest.hexdigest() + '"\n' + ''.join(f'#define SNRGO_{lib.upper()}_COMMIT "{pin}"\n' for lib, (_, pin) in pins.items()))
         flags = ['-std=c2x', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-DSNR_SPD', '-I' + str(stage)]
-        for lib in PINS:
+        for lib in LIBRARIES:
             flags += ['-I' + str(clib / lib / 'include'), '-I' + str(clib / lib / 'src')]
         flags += ['-I' + str(clib / 'snspd/sqlite')]
         cairo = shlex.split(run(['pkg-config', '--cflags', *PACKAGES])) + [

@@ -8,6 +8,7 @@ package snrender
 #include "bridge.h"
 */
 import "C"
+
 import (
 	"runtime"
 	"sync"
@@ -43,6 +44,8 @@ func Open(data []byte) (*Notebook, error) {
 	return &Notebook{notebook: p}, nil
 }
 
+// liveNotebooks counts the C notebooks that have been parsed and not yet freed. Tests use it to
+// check for leaks.
 var liveNotebooks atomic.Int64
 
 // Close prevents new calls and returns immediately. Active calls retain storage
@@ -58,6 +61,7 @@ func (n *Notebook) Close() error {
 	return nil
 }
 
+// freeIdle frees the C notebook once it is closed and no call is using it.
 func (n *Notebook) freeIdle() {
 	if n.closed && n.active == 0 && n.notebook != nil {
 		C.sn_notebook_free(n.notebook)
@@ -66,6 +70,8 @@ func (n *Notebook) freeIdle() {
 	}
 }
 
+// acquire marks the notebook as in use and returns its C handle, or ErrClosed when it is nil or
+// closed.
 func (n *Notebook) acquire() (*C.sn_notebook, error) {
 	if n == nil {
 		return nil, ErrClosed
@@ -79,6 +85,7 @@ func (n *Notebook) acquire() (*C.sn_notebook, error) {
 	return n.notebook, nil
 }
 
+// release ends one use of the notebook and frees it if it was closed meanwhile.
 func (n *Notebook) release() {
 	n.mu.Lock()
 	defer n.mu.Unlock()

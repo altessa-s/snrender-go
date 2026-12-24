@@ -1,6 +1,6 @@
-github.com/altessa-s/rmrender-go v1.6.0 h1:PXRh44wkDG1nqYnNnFn8iCi+QHRFyX7opOc5ADuhkNE=
-github.com/altessa-s/rmrender-go v1.6.0/go.mod h1:UFMwIabChq9Q5CRnLQsDjSw+e3vG3TVvvAtSGTqRBk4=
-github.com/altessa-s/snnote-go v1.0.1 h1:4L5g6uc2GW62JChvXLogW6rNvCBU823PDWfCgA2pVko=
-github.com/altessa-s/snnote-go v1.0.1/go.mod h1:kfbLVYWma51ZRTv1Sihb9gm2Y37S4fwhHzgw/fgrNn0=
-github.com/altessa-s/snspd-go v1.0.1 h1:rHPNn86rFLWb4oVuitKSeIn0bwqNB+G7Z4KWBp8jLXo=
-github.com/altessa-s/snspd-go v1.0.1/go.mod h1:N9Za3RrHd5VQvCusU86qjZcasM+DAHDT0fbXKCdBWXU=
+github.com/altessa-s/rmrender-go v1.6.5 h1:FVDxIslUuhV+Q7i9NN0qvnJgXxhvsRScIdI5eQd2n9w=
+github.com/altessa-s/rmrender-go v1.6.5/go.mod h1:UFMwIabChq9Q5CRnLQsDjSw+e3vG3TVvvAtSGTqRBk4=
+github.com/altessa-s/snnote-go v1.0.2 h1:iRYrHeCR+05g84LT6m7Esp0sHNerbzjG7QdUoV7Sn2g=
+github.com/altessa-s/snnote-go v1.0.2/go.mod h1:kfbLVYWma51ZRTv1Sihb9gm2Y37S4fwhHzgw/fgrNn0=
+github.com/altessa-s/snspd-go v1.0.3 h1:urrREdCZbg2yB90eRKTRIsySCRGLRKItqCNbxF0gFUM=
+github.com/altessa-s/snspd-go v1.0.3/go.mod h1:N9Za3RrHd5VQvCusU86qjZcasM+DAHDT0fbXKCdBWXU=

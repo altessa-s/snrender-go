@@ -20,15 +20,19 @@ extern "C" {
  * unchanged. A declaration exceeding the whole budget on its own is malformed
  * optional content and follows local recovery instead. */
 constexpr size_t SN_PARSE_BUDGET_FLOOR = 1048576;
+/* Heap bytes allowed per input byte. */
 constexpr size_t SN_PARSE_BUDGET_MULTIPLE = 128;
 /* Parse work is limited separately from live storage: 1 MiB plus 256
  * units per input byte. Units cover examined bytes and traversal operations;
  * exhaustion returns SN_ERR_LIMIT with a work-budget diagnostic. */
 constexpr size_t SN_PARSE_WORK_FLOOR = 1048576;
+/* Work units allowed per input byte. */
 constexpr size_t SN_PARSE_WORK_MULTIPLE = 256;
 /* Longer protocol names are retained as unknown encodings, never interned. */
 constexpr size_t SN_PROTOCOL_MAX_LENGTH = 32;
+/* Deepest allowed JSON container nesting. */
 constexpr size_t SN_JSON_MAX_DEPTH = 64;
+/* Keep the documented limit of 64 in step with the constant. */
 static_assert(SN_JSON_MAX_DEPTH == 64);
 /* Parse a complete in-memory container, copying its bytes into the result.
  * SN_OK transfers ownership to the caller. SN_ERR_INVALID_ARGUMENT rejects

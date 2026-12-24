@@ -15,7 +15,9 @@ extern "C" {
  * SN_ERR_UNSUPPORTED_ENCODING. The library does not encode images.
  * Outputs are unchanged on failure. Each result has independent ownership. */
 constexpr size_t SN_MAX_RASTER_PIXELS = 16777216;
+/* Pixel count times two must not overflow size_t. */
 static_assert(SN_MAX_RASTER_PIXELS <= SIZE_MAX / 2);
+/* Decoded bitmap as separate gray and alpha planes. */
 typedef struct sn_raster {
   /* Pixel width and height; both positive for decoded bitmaps. */
   size_t width, height;

@@ -8,22 +8,33 @@
 extern "C" {
 #endif
 
+/* Resource ceilings applied to one spd_open call. Each limit is independent. */
 typedef struct spd_limits {
+  /* Largest accepted input, in bytes. */
   size_t max_file_size;
+  /* Most layers accepted in one drawing. */
   size_t max_layers;
+  /* Most tiles accepted in a single layer. */
   size_t max_tiles_per_layer;
+  /* Largest accepted PNG blob for one tile, in bytes. */
   size_t max_tile_bytes;
+  /* Largest accepted sum of PNG bytes over all tiles. */
   size_t max_total_tile_bytes;
+  /* Most key/value entries accepted from the config table. */
   size_t max_config_entries;
+  /* Largest accepted sum of config key and value bytes. */
   size_t max_config_bytes;
   /* Live allocation bytes, including headers, copied input, SQLite and model.
    * Work charges retained bytes once (zeroing/copy), examined bytes, row and
    * protobuf steps, SQLite VM steps
    * (progress interval 1), allocation requests, and layer-id comparisons. */
   size_t max_memory_bytes;
+  /* Work budget in abstract units; see max_memory_bytes for what is charged. */
   uint64_t max_work;
 } spd_limits;
+/* Parser settings passed to spd_open. */
 typedef struct spd_options {
+  /* Resource ceilings for the parse. */
   spd_limits limits;
   /* Strict rejects fmt_ver other than "2". Unknown keys/tables/fields remain
    * accepted and available even in strict mode. */

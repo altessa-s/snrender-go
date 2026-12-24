@@ -237,7 +237,7 @@ func TestVersionAndProgress(t *testing.T) {
 	vendored := vendoredVersions(t)
 	renderer := vendored["snrender-lib"]
 
-	if v.Binding != "1.0.2" || v.Library != strings.TrimPrefix(renderer[0], "v") || v.RendererCommit != renderer[1] ||
+	if v.Binding != "1.0.3" || v.Library != strings.TrimPrefix(renderer[0], "v") || v.RendererCommit != renderer[1] ||
 		v.ReaderCommit != vendored["snnote-lib"][1] || v.DrawingReaderCommit != vendored["snspd-lib"][1] ||
 		snrender.LibraryVersion != renderer[0] {
 		t.Fatalf("version %+v, vendored %v", v, vendored)

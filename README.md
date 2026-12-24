@@ -389,11 +389,11 @@ only those metadata fields when comparing buffer and writer output.
 
 ## Sources and validation
 
-Binding version: 1.0.2. `Version()` reports the runtime renderer version and:
+Binding version: 1.0.3. `Version()` reports the runtime renderer version and:
 
-- [snrender-lib v1.0.2](https://github.com/altessa-s/snrender-lib/tree/v1.0.2): `1240c177fa339c5e88634d633ece9314ff13c13a`.
-- [snspd-lib v1.0.2](https://github.com/altessa-s/snspd-lib/tree/v1.0.2): `a5dc869f569d5bc096853de3fa01d2b32ba3d9ad`.
-- [snnote-lib v1.0.1](https://github.com/altessa-s/snnote-lib/tree/v1.0.1): `cfeee847444059e19a2bbf4be0fdf66ce388f4a3`.
+- [snrender-lib v1.0.3](https://github.com/altessa-s/snrender-lib/tree/v1.0.3): `e24c7bcae28aaa22bcda7da24eda3aac824a9e0f`.
+- [snspd-lib v1.0.3](https://github.com/altessa-s/snspd-lib/tree/v1.0.3): `204a44d6eede74d661b66c43aa9ce7868192509a`.
+- [snnote-lib v1.0.2](https://github.com/altessa-s/snnote-lib/tree/v1.0.2): `41e00afc625f702c46415e8212018b2e85ae67a9`.
 
 `LibraryVersion` is generated from `internal/clib/VERSION` and checked by the
 vendored digest test. `Version()` also reports `DrawingReaderCommit`.

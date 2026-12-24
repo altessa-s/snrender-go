@@ -10,7 +10,8 @@ with `SQLITE_API` and `SQLITE_EXTERN` set to static. No SQLite symbol or header
 is exported or installed, including when snspd is a static archive. No system
 SQLite dependency is required, and the host's SQLite is never configured.
 
-Compile options are kept in CMakeLists.txt: OS_OTHER, THREADSAFE=0,
+The build that compiles the amalgamation sets these options (CMakeLists.txt
+here, the vendoring script in each binding): OS_OTHER, THREADSAFE=0,
 DEFAULT_MEMSTATUS=0, ZERO_MALLOC, OMIT_LOAD_EXTENSION, DQS=0, OMIT_WAL,
 OMIT_SHARED_CACHE, OMIT_UTF16, OMIT_DEPRECATED, OMIT_TCL_VARIABLE, OMIT_TRACE,
 OMIT_LOCALTIME, OMIT_JSON, TEMP_STORE=3, DEFAULT_LOOKASIDE=0,0, ENABLE_API_ARMOR,

@@ -26,24 +26,28 @@ extern "C" {
 /* Borrowed values and geometry */
 /* ------------------------------------------------------------------ */
 
+/* Borrowed UTF-8 text with an explicit length. */
 typedef struct sn_string {
   /* Borrowed bytes; null means absent, including an absent optional string. */
   const char* data;
   /* Byte length, excluding the trailing NUL; embedded NULs are counted. */
   size_t length;
 } sn_string;
+/* Borrowed byte range. */
 typedef struct sn_bytes {
   /* Borrowed bytes; null means absent, including an absent optional string. */
   const uint8_t* data;
   /* Byte length of this view. */
   size_t size;
 } sn_bytes;
+/* Position in page pixels. */
 typedef struct sn_point {
   /* Horizontal position, in page pixels from the left edge. */
   double x;
   /* Vertical position, in page pixels from the top edge. */
   double y;
 } sn_point;
+/* Extent in pixels. */
 typedef struct sn_size {
   /* Horizontal extent, in pixels. */
   double width;
@@ -71,6 +75,7 @@ typedef struct sn_rect {
 /* Operation results */
 /* ------------------------------------------------------------------ */
 
+/* Result code of a parsing or raster call. */
 typedef enum sn_status : int {
   /* The requested operation completed. */
   SN_OK,
@@ -91,6 +96,7 @@ typedef enum sn_status : int {
   /* Parse allocation budget or raster pixel ceiling exceeded. */
   SN_ERR_LIMIT,
 } sn_status;
+/* Optional diagnostic filled by calls that can fail. */
 typedef struct sn_error {
   /* Status returned by the failed call, or SN_OK after success. */
   sn_status status;
@@ -108,12 +114,14 @@ SN_API const char* sn_status_string(sn_status status);
 /* Ordered metadata */
 /* ------------------------------------------------------------------ */
 
+/* One key and value pair of a metadata block. */
 typedef struct sn_metadata_entry {
   /* UTF-8 metadata key, compared bytewise. */
   sn_string key;
   /* Stored UTF-8 value; colons after the first delimiter are retained. */
   sn_string value;
 } sn_metadata_entry;
+/* Ordered list of the tags of a metadata block. */
 typedef struct sn_metadata {
   /* Borrowed entries in file order; repeated keys are retained. */
   const sn_metadata_entry* entries;
@@ -134,6 +142,7 @@ SN_API const sn_string* sn_metadata_next(const sn_metadata* metadata,
 /* Encoded bitmaps and palettes */
 /* ------------------------------------------------------------------ */
 
+/* Encoding of a bitmap payload. */
 typedef enum sn_encoding : int {
   /* Native run-length bitmap codes. */
   SN_ENCODING_RATTA_RLE,
@@ -144,6 +153,7 @@ typedef enum sn_encoding : int {
   /* Unknown stored value; inspect the retained raw field. */
   SN_ENCODING_OTHER,
 } sn_encoding;
+/* Borrowed encoded bitmap payload with its detected encoding. */
 typedef struct sn_bitmap {
   /* Detected image signature takes precedence over the declared protocol. */
   sn_encoding encoding;
@@ -152,12 +162,14 @@ typedef struct sn_bitmap {
   /* Borrowed encoded payload; not decoded pixels. */
   sn_bytes bytes;
 } sn_bitmap;
+/* Gray intensity and coverage that one bitmap code decodes to. */
 typedef struct sn_ink {
   /* Gray intensity, from 0 (black) to 255 (white). */
   uint8_t gray;
   /* Coverage, from 0 (transparent) to 255 (opaque). */
   uint8_t alpha;
 } sn_ink;
+/* Mapping from bitmap codes to ink. */
 typedef struct sn_palette {
   /* One gray/alpha pair for each possible decoded byte code. */
   sn_ink inks[256];
@@ -172,6 +184,7 @@ SN_API sn_palette sn_palette_for_format(int64_t version);
 /* Device, container and layer identities */
 /* ------------------------------------------------------------------ */
 
+/* Device a notebook was made on. */
 typedef enum sn_equipment : int {
   /* Unknown stored value; inspect the retained raw field. */
   SN_EQUIPMENT_OTHER,
@@ -184,12 +197,14 @@ typedef enum sn_equipment : int {
   /* N5 or A5X2 equipment spelling. */
   SN_EQUIPMENT_MANTA,
 } sn_equipment;
+/* Kind of container file. */
 typedef enum sn_kind : int {
   /* A notebook container. */
   SN_KIND_NOTE,
   /* Annotations over an imported document. */
   SN_KIND_MARK,
 } sn_kind;
+/* Page orientation. */
 typedef enum sn_orientation : int {
   /* Missing, zero, 1000 or 1180; use the portrait sheet axes. */
   SN_ORIENTATION_PORTRAIT,
@@ -198,6 +213,7 @@ typedef enum sn_orientation : int {
   /* Unknown stored value; inspect the retained raw field. */
   SN_ORIENTATION_OTHER,
 } sn_orientation;
+/* Layer slots a page can carry. */
 typedef enum sn_layer_name : int {
   /* Primary ink layer, key MAINLAYER and identifier 0. */
   SN_LAYER_MAIN,
@@ -210,6 +226,7 @@ typedef enum sn_layer_name : int {
   /* Template layer, key BGLAYER and identifier -1. */
   SN_LAYER_BACKGROUND,
 } sn_layer_name;
+/* Layer entry of a page's layer table. */
 typedef struct sn_layer_info {
   /* Stored layer identifier: -1 background, 0 main, 1..3 other ink layers. */
   int64_t layer_id;
@@ -224,6 +241,7 @@ typedef struct sn_layer_info {
   /* Whether this was the active editing layer. */
   bool is_current;
 } sn_layer_info;
+/* One layer of a page with its bitmap. */
 typedef struct sn_layer {
   /* Layer identity derived from its page metadata key. */
   sn_layer_name name;
@@ -243,6 +261,7 @@ typedef struct sn_layer {
 /* Stroke records and classifications */
 /* ------------------------------------------------------------------ */
 
+/* Stroke kind stored in the record header. */
 typedef enum sn_stroke_kind : int {
   /* Handwritten ink, stored as others. */
   SN_STROKE_KIND_FREEHAND,
@@ -257,6 +276,7 @@ typedef enum sn_stroke_kind : int {
   /* Unknown stored value; inspect the retained raw field. */
   SN_STROKE_KIND_OTHER,
 } sn_stroke_kind;
+/* Role of a stroke record, from its raw role code. */
 typedef enum sn_role : int {
   /* A directly drawn stroke (role 5000). */
   SN_ROLE_INK,
@@ -269,6 +289,7 @@ typedef enum sn_role : int {
   /* Unknown stored value; inspect the retained raw field. */
   SN_ROLE_OTHER,
 } sn_role;
+/* State of a stroke record, from its raw status code. */
 typedef enum sn_stroke_status : int {
   /* Unremoved record, raw status 0. */
   SN_STROKE_STATUS_LIVE,
@@ -285,6 +306,7 @@ typedef enum sn_stroke_status : int {
   /* Unknown stored value; inspect the retained raw field. */
   SN_STROKE_STATUS_OTHER,
 } sn_stroke_status;
+/* Purpose of a stroke, from its style code. */
 typedef enum sn_category : int {
   /* No style or zero style. */
   SN_CATEGORY_ORDINARY,
@@ -301,6 +323,7 @@ typedef enum sn_category : int {
   /* Unknown stored value; inspect the retained raw field. */
   SN_CATEGORY_OTHER,
 } sn_category;
+/* One sampled point of a stroke. */
 typedef struct sn_stroke_point {
   /* Point in page pixels, x rightward and y downward from the top left. */
   sn_point position;
@@ -308,12 +331,14 @@ typedef struct sn_stroke_point {
    */
   uint16_t pressure;
 } sn_stroke_point;
+/* One outline ring of a stroke, as a point list. */
 typedef struct sn_contour {
   /* Borrowed points, in page pixel coordinates. */
   const sn_point* points;
   /* Number of elements in the associated array; zero permits a null array. */
   size_t count;
 } sn_contour;
+/* One stroke record with its geometry and classification. */
 typedef struct sn_stroke {
   /* Stored record identifier. */
   int32_t id;
@@ -373,6 +398,7 @@ typedef struct sn_stroke {
   /* Number of entries in attribute. */
   size_t attribute_count;
 } sn_stroke;
+/* Text box derived from a stroke record. */
 typedef struct sn_text_box {
   /* Stored record identifier. */
   int32_t id;
@@ -398,6 +424,7 @@ typedef struct sn_text_box {
 /* Recognition */
 /* ------------------------------------------------------------------ */
 
+/* One recognized word with its bounds. */
 typedef struct sn_word {
   /* Borrowed recognized text; always present, possibly empty. */
   sn_string label;
@@ -405,6 +432,7 @@ typedef struct sn_word {
    * no box was supplied. */
   sn_rect box;
 } sn_word;
+/* One element of a recognition block. */
 typedef struct sn_element {
   /* Stored recognition type spelling, empty when absent. */
   sn_string kind;
@@ -415,6 +443,7 @@ typedef struct sn_element {
   /* Number of entries in word. */
   size_t word_count;
 } sn_element;
+/* Handwriting recognition result of a page. */
 typedef struct sn_recognition {
   /* Borrowed recognition elements in document order, including non-text
    * elements. */
@@ -428,6 +457,7 @@ typedef struct sn_recognition {
 /* Pages */
 /* ------------------------------------------------------------------ */
 
+/* One page with its layers, strokes and derived views. */
 typedef struct sn_page {
   /* One-based numeric page key from the footer. */
   int64_t number;
@@ -485,6 +515,7 @@ SN_API const sn_layer* sn_page_layer(const sn_page* page, sn_layer_name name);
 /* Footer annotations */
 /* ------------------------------------------------------------------ */
 
+/* Title entry that marks a heading on a page. */
 typedef struct sn_title {
   /* Stored one-based page number; zero when absent or undecodable. */
   int64_t page_number;
@@ -502,6 +533,7 @@ typedef struct sn_title {
   /* Borrowed metadata in stored order, including unknown keys. */
   sn_metadata metadata;
 } sn_title;
+/* Keyword entry that marks text on a page. */
 typedef struct sn_keyword {
   /* Stored one-based page number; zero when absent or undecodable. */
   int64_t page_number;
@@ -515,6 +547,7 @@ typedef struct sn_keyword {
   /* Borrowed metadata in stored order, including unknown keys. */
   sn_metadata metadata;
 } sn_keyword;
+/* Link entry from a page to a page, file or web address. */
 typedef struct sn_link {
   /* Stored one-based page number; zero when absent or undecodable. */
   int64_t page_number;
@@ -548,6 +581,7 @@ typedef struct sn_link {
   /* Borrowed metadata in stored order, including unknown keys. */
   sn_metadata metadata;
 } sn_link;
+/* Highlight of a document page in an annotated file. */
 typedef struct sn_highlight {
   /* Stored one-based page number; zero when absent or undecodable. */
   int64_t page_number;
@@ -570,6 +604,7 @@ typedef struct sn_highlight {
   /* Seconds since Unix epoch, converted from the stored milliseconds. */
   double date;
 } sn_highlight;
+/* Named background template bitmap. */
 typedef struct sn_template {
   /* Stored name; always present. */
   sn_string name;
@@ -580,6 +615,7 @@ typedef struct sn_template {
 /* Notebook ownership */
 /* ------------------------------------------------------------------ */
 
+/* Parsed notebook; one free releases everything it references. */
 typedef struct sn_notebook {
   /* Shared code-to-gray mapping for every page bitmap, chosen by format
    * version. */
@@ -638,7 +674,10 @@ typedef struct sn_notebook {
 /* Derived format values */
 /* ------------------------------------------------------------------ */
 
-/* Known tool codes. Unknown values remain available in sn_stroke.pen. */
+/* Known tool codes: ink pen (1, 16), eraser (3, 9), lasso (4), marker
+ * (5, 11), needle point (10) and calligraphy (15). Codes 1 and 5 are the
+ * legacy ink and marker spellings. Unknown values remain available in
+ * sn_stroke.pen. */
 constexpr int32_t SN_PEN_INK_LEGACY = 1;
 constexpr int32_t SN_PEN_ERASER = 3;
 constexpr int32_t SN_PEN_LASSO = 4;
@@ -674,6 +713,7 @@ SN_API bool sn_ink_color_is_marker(uint32_t color);
 /* The decimal BBB and FFF components of TITLESTYLE's 1BBBFFF spelling.
  * Returned as stored, without clamping to an eight-bit gray. */
 SN_API int64_t sn_title_style_background(int64_t style);
+/* The FFF component of TITLESTYLE, as stored. */
 SN_API int64_t sn_title_style_foreground(int64_t style);
 /* Black-on-black is the format's cross-hatched title box. */
 SN_API bool sn_title_style_is_hatched(int64_t style);
